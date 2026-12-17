@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: testpostgree-web
+    runtime: node
+    buildCommand: npm ci --include=dev --legacy-peer-deps && npm run build
+    preDeployCommand: npm run db:push
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: 22.14.0
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: SESSION_SECRET
+        sync: false

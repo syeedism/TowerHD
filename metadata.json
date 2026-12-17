@@ -1,6 +1,6 @@
 {
-  "name": "Aurelia Tower",
-  "description": "Animated provably fair tower game with auto bet, live stats, modular float/fix panels, and procedural audio.",
+  "name": "HourDrop",
+  "description": "Provably fair crypto gaming, hourly 0.3% balance airdrop, multi-currency wallet, automatic KYC, 2FA, and live player chat.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

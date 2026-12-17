@@ -1,355 +1,419 @@
-import React, { useEffect, useState } from 'react';
-import { Bomb, CheckCircle2, Diamond, RefreshCw, ShieldCheck, X } from 'lucide-react';
-import {
-  RISK_CONFIGS,
-  generateFullBoardMines,
-  sha256Hex,
-} from '../game/towerEngine';
-import type { ProvablyFairSeeds, RiskLevel, RoundHistoryItem } from '../types/game';
+import { useState, useEffect } from 'react';
+import { CheckCircle2, RefreshCw, ShieldCheck, X } from 'lucide-react';
+import { apiRequest } from '../lib/api';
+import { verifyBetInBrowser } from '../lib/fairness';
+import type { BetRecord, ClientUser, GameType } from '../types';
 
 interface ProvablyFairModalProps {
   open: boolean;
   onClose: () => void;
-  seeds: ProvablyFairSeeds;
-  onChangeClientSeed: (clientSeed: string) => void;
-  onRotateServerSeed: () => void;
-  isPlaying: boolean;
-  initialRound?: RoundHistoryItem | null;
+  user: ClientUser | null;
+  onUserUpdate: (u: ClientUser) => void;
+  inspectBet: BetRecord | null;
+  onBetsUpdate?: (bets: BetRecord[]) => void;
 }
 
-export const ProvablyFairModal: React.FC<ProvablyFairModalProps> = ({
+export function ProvablyFairModal({
   open,
   onClose,
-  seeds,
-  onChangeClientSeed,
-  onRotateServerSeed,
-  isPlaying,
-  initialRound,
-}) => {
-  const [tab, setTab] = useState<'seeds' | 'verify'>(initialRound ? 'verify' : 'seeds');
-  const [clientInput, setClientInput] = useState(seeds.clientSeed);
+  user,
+  onUserUpdate,
+  inspectBet,
+  onBetsUpdate,
+}: ProvablyFairModalProps) {
+  const [clientSeedInput, setClientSeedInput] = useState('');
+  const [seedMessage, setSeedMessage] = useState('');
+  const [seedError, setSeedError] = useState('');
+  const [rotating, setRotating] = useState(false);
 
   // Verifier fields
-  const [verifyServerSeed, setVerifyServerSeed] = useState(
-    initialRound?.serverSeed ?? seeds.previousServerSeed ?? ''
-  );
-  const [verifyClientSeed, setVerifyClientSeed] = useState(
-    initialRound?.clientSeed ?? seeds.clientSeed
-  );
-  const [verifyNonce, setVerifyNonce] = useState(initialRound?.nonce ?? Math.max(1, seeds.nonce - 1));
-  const [verifyRisk, setVerifyRisk] = useState<RiskLevel>(initialRound?.risk ?? 'medium');
-  const [computedHash, setComputedHash] = useState<string>('');
-  const [verifiedBoard, setVerifiedBoard] = useState<number[][] | null>(null);
+  const [vGame, setVGame] = useState<GameType>('dice');
+  const [vServerSeed, setVServerSeed] = useState('');
+  const [vServerHash, setVServerHash] = useState('');
+  const [vClientSeed, setVClientSeed] = useState('');
+  const [vNonce, setVNonce] = useState('0');
+  const [vMinesCount, setVMinesCount] = useState('3');
+  const [vTowerDiff, setVTowerDiff] = useState<'easy' | 'medium' | 'hard'>('medium');
+  const [vAureliaRisk, setVAureliaRisk] = useState<'low' | 'medium' | 'high' | 'extreme'>('medium');
+  const [vHouseEdge, setVHouseEdge] = useState('1');
+  const [verifyOutput, setVerifyOutput] = useState<{
+    hashMatches: boolean;
+    computedHash: string;
+    computedOutcome: string;
+  } | null>(null);
 
   useEffect(() => {
-    setClientInput(seeds.clientSeed);
-  }, [seeds.clientSeed]);
-
-  useEffect(() => {
-    if (initialRound) {
-      setTab('verify');
-      setVerifyServerSeed(initialRound.serverSeed);
-      setVerifyClientSeed(initialRound.clientSeed);
-      setVerifyNonce(initialRound.nonce);
-      setVerifyRisk(initialRound.risk);
+    if (user) {
+      setClientSeedInput(user.fairness.clientSeed);
     }
-  }, [initialRound]);
+  }, [user?.fairness.clientSeed]);
 
   useEffect(() => {
-    if (!open || !verifyServerSeed.trim()) {
-      setVerifiedBoard(null);
-      setComputedHash('');
-      return;
-    }
-
-    let cancelled = false;
-    const runVerify = async () => {
-      const [hash, board] = await Promise.all([
-        sha256Hex(verifyServerSeed.trim()),
-        generateFullBoardMines(
-          verifyServerSeed.trim(),
-          verifyClientSeed,
-          verifyNonce,
-          verifyRisk
-        ),
-      ]);
-      if (!cancelled) {
-        setComputedHash(hash);
-        setVerifiedBoard(board);
+    if (inspectBet) {
+      setVGame(inspectBet.game);
+      setVServerHash(inspectBet.serverSeedHash);
+      setVServerSeed(inspectBet.serverSeedRevealed || '');
+      setVClientSeed(inspectBet.clientSeed);
+      setVNonce(String(inspectBet.nonce));
+      if (inspectBet.game === 'mines' && typeof inspectBet.gameData.minesCount === 'number') {
+        setVMinesCount(String(inspectBet.gameData.minesCount));
       }
-    };
-    void runVerify();
-    return () => {
-      cancelled = true;
-    };
-  }, [open, verifyServerSeed, verifyClientSeed, verifyNonce, verifyRisk]);
+      if (inspectBet.game === 'tower' && typeof inspectBet.gameData.difficulty === 'string') {
+        setVTowerDiff(inspectBet.gameData.difficulty as 'easy' | 'medium' | 'hard');
+      }
+      if (inspectBet.game === 'aurelia_tower' && typeof inspectBet.gameData.risk === 'string') {
+        setVAureliaRisk(inspectBet.gameData.risk as 'low' | 'medium' | 'high' | 'extreme');
+      }
+      if (typeof inspectBet.gameData.houseEdge === 'number') {
+        setVHouseEdge(String(inspectBet.gameData.houseEdge));
+      } else {
+        setVHouseEdge('1');
+      }
+      setVerifyOutput(null);
+    }
+  }, [inspectBet]);
 
   if (!open) return null;
 
-  const cfg = RISK_CONFIGS[verifyRisk];
+  const handleUpdateClientSeed = async () => {
+    setSeedError('');
+    setSeedMessage('');
+    try {
+      const res = await apiRequest<{ user: ClientUser }>('/api/fairness/client-seed', {
+        method: 'POST',
+        body: JSON.stringify({ clientSeed: clientSeedInput }),
+      });
+      onUserUpdate(res.user);
+      setSeedMessage('Client seed updated.');
+    } catch (err) {
+      setSeedError(err instanceof Error ? err.message : 'Failed to update client seed.');
+    }
+  };
+
+  const handleRotateServerSeed = async () => {
+    setSeedError('');
+    setSeedMessage('');
+    setRotating(true);
+    try {
+      const res = await apiRequest<{
+        revealedServerSeed: string;
+        revealedServerSeedHash: string;
+        user: ClientUser;
+        recentBets: BetRecord[];
+      }>('/api/fairness/rotate', { method: 'POST' });
+      onUserUpdate(res.user);
+      if (onBetsUpdate && res.recentBets) {
+        onBetsUpdate(res.recentBets);
+      }
+      setSeedMessage(`Rotated! Revealed previous server seed: ${res.revealedServerSeed.slice(0, 16)}...`);
+      if (vServerHash === res.revealedServerSeedHash) {
+        setVServerSeed(res.revealedServerSeed);
+      }
+    } catch (err) {
+      setSeedError(err instanceof Error ? err.message : 'Failed to rotate server seed.');
+    } finally {
+      setRotating(false);
+    }
+  };
+
+  const handleRunVerify = async () => {
+    if (!vServerSeed.trim() || !vServerHash.trim()) return;
+    const result = await verifyBetInBrowser({
+      game: vGame,
+      serverSeed: vServerSeed.trim(),
+      serverSeedHash: vServerHash.trim(),
+      clientSeed: vClientSeed.trim(),
+      nonce: Number(vNonce) || 0,
+      minesCount: Number(vMinesCount) || 3,
+      towerDifficulty: vTowerDiff,
+      aureliaTowerRisk: vAureliaRisk,
+      houseEdge: Number(vHouseEdge) || 1,
+    });
+    setVerifyOutput(result);
+  };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="pf-modal-title"
-      className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
-    >
-      <div className="w-full max-w-xl rounded-2xl bg-[#15171D] border border-[#2B2F3D] shadow-[0_24px_70px_rgba(0,0,0,0.85)] overflow-hidden flex flex-col max-h-[90vh]">
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#242834] bg-[#191C24]">
+    <div className="fixed inset-0 z-50 bg-stone-950/75 dark:bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+      <div className="w-full max-w-2xl bg-white dark:bg-[#18171A] border border-stone-200 dark:border-amber-500/[0.16] rounded-xl shadow-2xl overflow-hidden my-auto">
+        <div className="h-[2.5px] valence-tricolor-bar" />
+        <div className="flex items-center justify-between px-5 py-4 border-b border-stone-200 dark:border-amber-500/[0.12]">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-[#F5C438]" aria-hidden="true" />
-            <h2 id="pf-modal-title" className="text-base font-bold text-[#F3F4F6]">
-              Provably Fair Verification
-            </h2>
+            <ShieldCheck className="w-5 h-5 text-amber-500 dark:text-amber-400" />
+            <h2 className="font-display text-base font-bold text-stone-900 dark:text-white">Provably Fair Verification</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close Provably Fair modal"
-            className="w-8 h-8 rounded-lg bg-[#222632] text-[#9CA3AF] hover:text-white flex items-center justify-center cursor-pointer"
+            className="p-1.5 text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white rounded-lg hover:bg-stone-100 dark:hover:bg-white/[0.06]"
+            aria-label="Close modal"
           >
-            <X className="w-4 h-4" aria-hidden="true" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Tabs */}
-        <div className="flex gap-2 px-5 pt-3.5">
-          <button
-            type="button"
-            onClick={() => setTab('seeds')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
-              tab === 'seeds'
-                ? 'bg-[#F5C438] text-[#0D0E12]'
-                : 'bg-[#1D202A] text-[#A4AAB8] hover:text-white'
-            }`}
-          >
-            Active Seeds
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('verify')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
-              tab === 'verify'
-                ? 'bg-[#F5C438] text-[#0D0E12]'
-                : 'bg-[#1D202A] text-[#A4AAB8] hover:text-white'
-            }`}
-          >
-            Board Verifier
-          </button>
-        </div>
-
-        <div className="p-5 overflow-y-auto space-y-4 text-xs">
-          {tab === 'seeds' ? (
-            <>
-              <p className="text-[#9CA3AF] leading-relaxed">
-                Every tower floor is deterministically derived using{' '}
-                <code className="text-[#F5C438] font-mono">
-                  HMAC-SHA256(serverSeed, clientSeed:nonce:tower:risk:floor)
-                </code>
-                . Rotating your server seed reveals the previous unhashed seed for audit.
-              </p>
-
-              <div className="space-y-1.5">
-                <span className="text-[#9CA3AF] font-medium block">
-                  Active Server Seed Hash (SHA-256)
+        <div className="p-5 space-y-6 max-h-[80vh] overflow-y-auto">
+          {user && (
+            <div className="space-y-3 bg-stone-50 dark:bg-[#111113] border border-stone-200 dark:border-amber-500/[0.14] rounded-xl p-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Active Seed Pair</h3>
+                <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                  Nonce: {user.fairness.nonce}
                 </span>
-                <div className="p-2.5 rounded-lg bg-[#101217] border border-[#252936] font-mono text-[11px] text-[#E5E7EB] break-all">
-                  {seeds.serverSeedHash}
-                </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="sm:col-span-2 space-y-1.5">
-                  <label htmlFor="pf-client-seed" className="text-[#9CA3AF] font-medium block">
-                    Client Seed
-                  </label>
-                  <div className="flex gap-1.5">
-                    <input
-                      id="pf-client-seed"
-                      type="text"
-                      disabled={isPlaying}
-                      value={clientInput}
-                      onChange={(e) => setClientInput(e.target.value)}
-                      className="flex-1 h-9 px-3 rounded-lg bg-[#101217] border border-[#282C38] focus:border-[#F5C438] focus:outline-none font-mono text-[#F3F4F6] disabled:opacity-60"
-                    />
-                    <button
-                      type="button"
-                      disabled={isPlaying || !clientInput.trim()}
-                      onClick={() => onChangeClientSeed(clientInput.trim())}
-                      className="px-3 h-9 rounded-lg bg-[#222634] hover:bg-[#2C3142] text-[#F5C438] font-semibold cursor-pointer disabled:opacity-50"
-                    >
-                      Save
-                    </button>
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <span className="text-[#9CA3AF] font-medium block">Current Nonce</span>
-                  <div className="h-9 px-3 rounded-lg bg-[#101217] border border-[#252936] font-mono font-bold text-[#F5C438] flex items-center tabular-nums">
-                    {seeds.nonce}
-                  </div>
-                </div>
-              </div>
-
-              {seeds.previousServerSeed && (
-                <div className="rounded-lg bg-[#11131A] border border-[#2B303F] p-3 space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-[#34D399]">
-                      Last Revealed Server Seed
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setVerifyServerSeed(seeds.previousServerSeed!);
-                        setTab('verify');
-                      }}
-                      className="text-[#F5C438] hover:underline font-medium cursor-pointer"
-                    >
-                      Inspect in Verifier
-                    </button>
-                  </div>
-                  <div className="font-mono text-[11px] text-[#C5CAD6] break-all">
-                    {seeds.previousServerSeed}
-                  </div>
-                </div>
-              )}
-
-              <button
-                type="button"
-                disabled={isPlaying}
-                onClick={onRotateServerSeed}
-                className="w-full h-10 rounded-lg bg-[#E56B1F] hover:bg-[#F07A2E] text-white font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
-              >
-                <RefreshCw className="w-4 h-4" aria-hidden="true" />
-                <span>Rotate & Reveal Server Seed</span>
-              </button>
-            </>
-          ) : (
-            <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="sm:col-span-2 space-y-1">
-                  <label htmlFor="verify-server-seed" className="text-[#9CA3AF] font-medium block">
-                    Revealed Server Seed
-                  </label>
+              <div>
+                <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">
+                  Active Server Seed Hash (SHA-256 Pre-Committed)
+                </label>
+                <div className="flex items-center gap-2">
                   <input
-                    id="verify-server-seed"
                     type="text"
-                    value={verifyServerSeed}
-                    onChange={(e) => setVerifyServerSeed(e.target.value)}
-                    placeholder="Paste unhashed server seed hex..."
-                    className="w-full h-9 px-3 rounded-lg bg-[#101217] border border-[#282C38] focus:border-[#F5C438] focus:outline-none font-mono text-[#F3F4F6]"
+                    readOnly
+                    value={user.fairness.serverSeedHash}
+                    className="w-full bg-white dark:bg-[#18171A] border border-stone-300 dark:border-amber-500/[0.14] rounded-lg px-3 py-2 text-xs font-mono text-slate-700 dark:text-slate-300"
                   />
-                </div>
-
-                <div className="space-y-1">
-                  <label htmlFor="verify-client-seed" className="text-[#9CA3AF] font-medium block">
-                    Client Seed
-                  </label>
-                  <input
-                    id="verify-client-seed"
-                    type="text"
-                    value={verifyClientSeed}
-                    onChange={(e) => setVerifyClientSeed(e.target.value)}
-                    className="w-full h-9 px-3 rounded-lg bg-[#101217] border border-[#282C38] focus:border-[#F5C438] focus:outline-none font-mono text-[#F3F4F6]"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="space-y-1">
-                    <label htmlFor="verify-nonce" className="text-[#9CA3AF] font-medium block">
-                      Nonce
-                    </label>
-                    <input
-                      id="verify-nonce"
-                      type="number"
-                      min={1}
-                      value={verifyNonce}
-                      onChange={(e) => setVerifyNonce(Math.max(1, Number(e.target.value) || 1))}
-                      className="w-full h-9 px-2.5 rounded-lg bg-[#101217] border border-[#282C38] focus:border-[#F5C438] focus:outline-none font-mono text-[#F3F4F6] tabular-nums"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label htmlFor="verify-risk" className="text-[#9CA3AF] font-medium block">
-                      Risk
-                    </label>
-                    <select
-                      id="verify-risk"
-                      value={verifyRisk}
-                      onChange={(e) => setVerifyRisk(e.target.value as RiskLevel)}
-                      className="w-full h-9 px-2 rounded-lg bg-[#101217] border border-[#282C38] focus:border-[#F5C438] focus:outline-none text-[#F3F4F6]"
-                    >
-                      <option value="low">Low</option>
-                      <option value="medium">Medium</option>
-                      <option value="high">High</option>
-                      <option value="extreme">Extreme</option>
-                    </select>
-                  </div>
+                  <button
+                    type="button"
+                    disabled={rotating}
+                    onClick={handleRotateServerSeed}
+                    className="px-3 py-2 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-bold text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    Rotate & Reveal
+                  </button>
                 </div>
               </div>
 
-              {computedHash && (
-                <div className="rounded-lg bg-[#101217] border border-[#252936] p-2.5 space-y-1">
-                  <div className="flex items-center gap-1.5 text-[#34D399] font-semibold">
-                    <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Derived SHA-256 Commitment</span>
-                  </div>
-                  <div className="font-mono text-[11px] text-[#C5CAD6] break-all">
-                    {computedHash}
-                  </div>
+              <div>
+                <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">Client Seed</label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={clientSeedInput}
+                    onChange={(e) => setClientSeedInput(e.target.value)}
+                    className="w-full bg-white dark:bg-[#18171A] border border-stone-300 dark:border-amber-500/[0.14] rounded-lg px-3 py-2 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-blue-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleUpdateClientSeed}
+                    className="px-3 py-2 rounded-lg bg-stone-200 hover:bg-stone-300 dark:bg-[#221F25] dark:hover:bg-[#2B2730] border border-stone-300 dark:border-amber-500/[0.16] text-xs font-medium text-stone-800 dark:text-white whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    Save Seed
+                  </button>
                 </div>
-              )}
+              </div>
 
-              {verifiedBoard && (
-                <div className="space-y-1.5">
-                  <span className="text-[#9CA3AF] font-medium block">
-                    Verified 9-Floor Outcome Map
-                  </span>
-                  <div className="space-y-1 rounded-lg bg-[#101217] border border-[#242834] p-2.5">
-                    {Array.from({ length: cfg.totalFloors }, (_, i) => cfg.totalFloors - 1 - i).map(
-                      (floorIdx) => {
-                        const rowMines = verifiedBoard[floorIdx] ?? [];
-                        return (
-                          <div key={floorIdx} className="flex items-center gap-2">
-                            <span className="w-7 font-mono text-[11px] text-[#8E95A5]">
-                              F{floorIdx + 1}
-                            </span>
-                            <div
-                              className="flex-1 grid gap-1"
-                              style={{ gridTemplateColumns: `repeat(${cfg.tilesPerRow}, 1fr)` }}
-                            >
-                              {Array.from({ length: cfg.tilesPerRow }, (_, col) => {
-                                const isMine = rowMines.includes(col);
-                                return (
-                                  <div
-                                    key={col}
-                                    className={`h-6 rounded flex items-center justify-center border ${
-                                      isMine
-                                        ? 'bg-[#29151B] border-[#D92D3A]/60 text-[#FF6B76]'
-                                        : 'bg-[#17211F] border-[#34D399]/35 text-[#34D399]'
-                                    }`}
-                                  >
-                                    {isMine ? (
-                                      <Bomb className="w-3 h-3" aria-hidden="true" />
-                                    ) : (
-                                      <Diamond className="w-3 h-3" aria-hidden="true" />
-                                    )}
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        );
-                      }
-                    )}
+              {seedMessage && <p className="text-xs text-blue-600 dark:text-blue-400">{seedMessage}</p>}
+              {seedError && <p className="text-xs text-red-600 dark:text-red-400">{seedError}</p>}
+
+              {user.fairness.history.length > 0 && (
+                <div className="pt-2 border-t border-slate-200 dark:border-white/[0.08]">
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 mb-2">Revealed Previous Seeds</p>
+                  <div className="space-y-1.5 max-h-28 overflow-y-auto">
+                    {user.fairness.history.slice(0, 5).map((h) => (
+                      <div
+                        key={h.serverSeedHash}
+                        className="flex items-center justify-between gap-2 text-[11px] font-mono bg-white dark:bg-[#18171A] px-2.5 py-1.5 rounded border border-stone-200 dark:border-amber-500/[0.14]"
+                      >
+                        <span className="truncate text-slate-700 dark:text-slate-300">
+                          Seed: {h.serverSeed.slice(0, 18)}...
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setVServerSeed(h.serverSeed);
+                            setVServerHash(h.serverSeedHash);
+                            setVClientSeed(h.clientSeed);
+                          }}
+                          className="text-blue-600 dark:text-blue-400 hover:underline shrink-0 cursor-pointer"
+                        >
+                          Load in Verifier
+                        </button>
+                      </div>
+                    ))}
                   </div>
                 </div>
               )}
-            </>
+            </div>
           )}
+
+          <div className="space-y-3 bg-stone-50 dark:bg-[#111113] border border-stone-200 dark:border-amber-500/[0.14] rounded-xl p-4">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">In-Browser Outcome Verifier</h3>
+            {inspectBet && (
+              <div className="text-xs text-slate-700 dark:text-slate-300 bg-white dark:bg-[#18171A] border border-stone-200 dark:border-amber-500/[0.14] rounded-lg px-3 py-2">
+                Inspecting <span className="font-semibold capitalize text-slate-900 dark:text-white">{inspectBet.game.replace(/_/g, ' ')}</span> bet{' '}
+                <span className="font-mono text-slate-500 dark:text-slate-400">#{inspectBet.id}</span> — {inspectBet.summary}
+                {!inspectBet.serverSeedRevealed && (
+                  <span className="block text-[11px] text-yellow-700 dark:text-yellow-400 mt-1">
+                    Rotate your active server seed above to reveal the unhashed server seed for this round.
+                  </span>
+                )}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">Game</label>
+                <select
+                  value={vGame}
+                  onChange={(e) => setVGame(e.target.value as GameType)}
+                  className="w-full bg-white dark:bg-[#18171A] border border-stone-300 dark:border-amber-500/[0.14] rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white"
+                >
+                  <option value="mines">Mines</option>
+                  <option value="dice">Dice</option>
+                  <option value="tower">Tower</option>
+                  <option value="aurelia_tower">Aurelia Tower</option>
+                  <option value="limbo">Limbo</option>
+                  <option value="keno">Keno</option>
+                  <option value="crash">Crash</option>
+                  <option value="slide">Slide</option>
+                  <option value="color_game">Color Game</option>
+                  <option value="blackjack">Blackjack</option>
+                  <option value="baccarat">Baccarat</option>
+                  <option value="sands_of_amun">Sands of Amun</option>
+                  <option value="ludo">PvP Ludo</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">Nonce</label>
+                <input
+                  type="number"
+                  value={vNonce}
+                  onChange={(e) => setVNonce(e.target.value)}
+                  className="w-full bg-white dark:bg-[#18171A] border border-stone-300 dark:border-amber-500/[0.14] rounded-lg px-3 py-2 text-xs font-mono text-slate-900 dark:text-white"
+                />
+              </div>
+            </div>
+
+            {vGame === 'mines' && (
+              <div>
+                <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">Mines Count</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={24}
+                  value={vMinesCount}
+                  onChange={(e) => setVMinesCount(e.target.value)}
+                  className="w-full bg-white dark:bg-[#18171A] border border-stone-300 dark:border-amber-500/[0.14] rounded-lg px-3 py-2 text-xs font-mono text-slate-900 dark:text-white"
+                />
+              </div>
+            )}
+
+            {vGame === 'tower' && (
+              <div>
+                <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">Tower Difficulty</label>
+                <select
+                  value={vTowerDiff}
+                  onChange={(e) => setVTowerDiff(e.target.value as 'easy' | 'medium' | 'hard')}
+                  className="w-full bg-white dark:bg-[#18171A] border border-stone-300 dark:border-amber-500/[0.14] rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white"
+                >
+                  <option value="easy">Easy (1 trap)</option>
+                  <option value="medium">Medium (2 traps)</option>
+                  <option value="hard">Hard (3 traps)</option>
+                </select>
+              </div>
+            )}
+
+            {vGame === 'aurelia_tower' && (
+              <div>
+                <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">Aurelia Tower Risk</label>
+                <select
+                  value={vAureliaRisk}
+                  onChange={(e) => setVAureliaRisk(e.target.value as 'low' | 'medium' | 'high' | 'extreme')}
+                  className="w-full bg-white dark:bg-[#18171A] border border-stone-300 dark:border-amber-500/[0.14] rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white"
+                >
+                  <option value="low">Low (4 cols · 1 trap)</option>
+                  <option value="medium">Medium (3 cols · 1 trap)</option>
+                  <option value="high">High (2 cols · 1 trap)</option>
+                  <option value="extreme">Extreme (3 cols · 2 traps)</option>
+                </select>
+              </div>
+            )}
+
+            {(vGame === 'limbo' || vGame === 'crash' || vGame === 'slide') && (
+              <div>
+                <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">House Edge (%)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min={0.1}
+                  max={25}
+                  value={vHouseEdge}
+                  onChange={(e) => setVHouseEdge(e.target.value)}
+                  className="w-full bg-white dark:bg-[#18171A] border border-stone-300 dark:border-amber-500/[0.14] rounded-lg px-3 py-2 text-xs font-mono text-slate-900 dark:text-white"
+                />
+              </div>
+            )}
+
+            <div>
+              <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">Revealed Server Seed</label>
+              <input
+                type="text"
+                value={vServerSeed}
+                onChange={(e) => setVServerSeed(e.target.value)}
+                placeholder="Paste revealed hex server seed"
+                className="w-full bg-white dark:bg-[#18171A] border border-stone-300 dark:border-amber-500/[0.14] rounded-lg px-3 py-2 text-xs font-mono text-slate-900 dark:text-white"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">Committed Server Seed Hash</label>
+              <input
+                type="text"
+                value={vServerHash}
+                onChange={(e) => setVServerHash(e.target.value)}
+                placeholder="SHA-256 hash"
+                className="w-full bg-white dark:bg-[#18171A] border border-stone-300 dark:border-amber-500/[0.14] rounded-lg px-3 py-2 text-xs font-mono text-slate-900 dark:text-white"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">Client Seed</label>
+              <input
+                type="text"
+                value={vClientSeed}
+                onChange={(e) => setVClientSeed(e.target.value)}
+                className="w-full bg-white dark:bg-[#18171A] border border-stone-300 dark:border-amber-500/[0.14] rounded-lg px-3 py-2 text-xs font-mono text-slate-900 dark:text-white"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={handleRunVerify}
+              disabled={!vServerSeed.trim() || !vServerHash.trim()}
+              className="w-full py-2.5 px-4 rounded-lg bg-gradient-to-r from-yellow-400 via-amber-400 to-orange-500 hover:brightness-105 text-stone-950 font-bold text-xs transition-all disabled:opacity-40 cursor-pointer"
+            >
+              Verify HMAC-SHA256 Outcome
+            </button>
+
+            {verifyOutput && (
+              <div className="p-3 rounded-lg bg-white dark:bg-[#18171A] border border-stone-200 dark:border-amber-500/[0.14] space-y-1.5 text-xs font-mono">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2
+                    className={`w-4 h-4 ${
+                      verifyOutput.hashMatches
+                        ? 'text-blue-600 dark:text-blue-400'
+                        : 'text-red-600 dark:text-red-400'
+                    }`}
+                  />
+                  <span
+                    className={
+                      verifyOutput.hashMatches
+                        ? 'text-blue-600 dark:text-blue-400'
+                        : 'text-red-600 dark:text-red-400'
+                    }
+                  >
+                    {verifyOutput.hashMatches
+                      ? 'SHA-256(serverSeed) matches committed hash'
+                      : 'Hash mismatch — check server seed'}
+                  </span>
+                </div>
+                <div className="text-slate-700 dark:text-slate-200 break-all">{verifyOutput.computedOutcome}</div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>
   );
-};
+}
