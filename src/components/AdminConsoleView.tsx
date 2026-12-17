@@ -147,6 +147,7 @@ const ADMIN_GAME_EDGE_CONFIG: {
   { id: 'poker', label: 'PvP Poker', defaultEdge: 0, note: 'P2P Hold\'em cash tables, All-In or Fold & tournaments (0% default).' },
   { id: 'aurelia_tower', label: 'Aurelia Tower', defaultEdge: 1, note: 'Scales all 9 Aurelia Tower floors across Low, Medium, High & Extreme risks.' },
   { id: 'coin_flip', label: 'Coin Flip', defaultEdge: 1, note: 'Scales the 1–5 coin multiplier ladder (RTP × 2ⁿ) for Heads/Tails calls.' },
+  { id: 'target_drop', label: 'Target Drop', defaultEdge: 2, note: 'Sets the calibrated RTP of the closeness-paid multiplier curve (default 98% RTP).' },
   { id: 'chrono_drop', label: 'ChronoDrop', defaultEdge: 1, note: 'Scales all 8/12/16-row hex cascade multipliers & 2x Golden Hourglass Prism payouts.' },
 ];
 
@@ -168,6 +169,7 @@ function buildDefaultEdgeDraft(): Record<GameType, string> {
     aurelia_tower: '1',
     chrono_drop: '1',
     coin_flip: '1',
+    target_drop: '2',
   };
 }
 

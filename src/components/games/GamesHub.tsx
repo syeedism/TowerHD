@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Building2,
   Coins,
+  Crosshair,
   Crown,
   Dices,
   Gem,
@@ -50,6 +51,7 @@ const DEFAULT_GAME_HOUSE_EDGES: Record<GameType, number> = {
   aurelia_tower: 1,
   chrono_drop: 1,
   coin_flip: 1,
+  target_drop: 2,
 };
 
 interface GamesHubProps {
@@ -112,6 +114,13 @@ const GAME_CARDS: {
     subtitle: '1–5 Coins',
     icon: Coins,
     iconWrap: 'bg-gradient-to-br from-amber-400 to-orange-500 text-stone-950',
+  },
+  {
+    id: 'target_drop',
+    label: 'Target Drop',
+    subtitle: 'Guess & Land',
+    icon: Crosshair,
+    iconWrap: 'bg-gradient-to-br from-yellow-400 to-rose-500 text-stone-950',
   },
   {
     id: 'aurelia_tower',

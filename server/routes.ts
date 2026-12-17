@@ -87,6 +87,7 @@ import {
   playBaccarat,
   playChronoDrop,
   playCoinFlip,
+  playTargetDrop,
   playColorGame,
   playCrash,
   playDice,
@@ -2286,6 +2287,28 @@ export function createApiRouter() {
       res.json({ ...result, user: sanitizeUserForClient(user) });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to play Coin Flip.' });
+    }
+  });
+
+  router.post('/games/target-drop/play', requireAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const user = req.authUser!;
+      const { betAmount, guessMultiplier, walletType } = req.body as {
+        betAmount: number;
+        guessMultiplier: number;
+        walletType?: WalletType;
+      };
+      const result = await playTargetDrop(
+        user,
+        'USDT',
+        Number(betAmount),
+        Number(guessMultiplier),
+        normalizeWalletType(walletType)
+      );
+      broadcastBet(result.bet);
+      res.json({ ...result, user: sanitizeUserForClient(user) });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to play Target Drop.' });
     }
   });
 

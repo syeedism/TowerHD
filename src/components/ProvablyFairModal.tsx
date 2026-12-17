@@ -38,6 +38,7 @@ export function ProvablyFairModal({
   const [vChronoRisk, setVChronoRisk] = useState<ChronoDropRisk>('balanced');
   const [vChronoRows, setVChronoRows] = useState<ChronoDropRows>(12);
   const [vCoinCount, setVCoinCount] = useState(1);
+  const [vTargetGuess, setVTargetGuess] = useState('2.00');
   const [vHouseEdge, setVHouseEdge] = useState('1');
   const [verifyOutput, setVerifyOutput] = useState<{
     hashMatches: boolean;
@@ -77,6 +78,9 @@ export function ProvablyFairModal({
       }
       if (inspectBet.game === 'coin_flip' && typeof inspectBet.gameData.coinCount === 'number') {
         setVCoinCount(Math.min(5, Math.max(1, Math.floor(inspectBet.gameData.coinCount))));
+      }
+      if (inspectBet.game === 'target_drop' && typeof inspectBet.gameData.guessMultiplier === 'number') {
+        setVTargetGuess(inspectBet.gameData.guessMultiplier.toFixed(2));
       }
       if (typeof inspectBet.gameData.houseEdge === 'number') {
         setVHouseEdge(String(inspectBet.gameData.houseEdge));
@@ -144,6 +148,7 @@ export function ProvablyFairModal({
       chronoRisk: vChronoRisk,
       chronoRows: vChronoRows,
       coinCount: vCoinCount,
+      targetGuess: Number(vTargetGuess) || 2,
       houseEdge: Number(vHouseEdge) || 1,
     });
     setVerifyOutput(result);
@@ -281,6 +286,7 @@ export function ProvablyFairModal({
                   <option value="tower">Tower</option>
                   <option value="chrono_drop">ChronoDrop</option>
                   <option value="coin_flip">Coin Flip</option>
+                  <option value="target_drop">Target Drop</option>
                   <option value="aurelia_tower">Aurelia Tower</option>
                   <option value="limbo">Limbo</option>
                   <option value="keno">Keno</option>
@@ -378,6 +384,20 @@ export function ProvablyFairModal({
                 </div>
               </div>
             )}
+            {vGame === 'target_drop' && (
+              <div>
+                <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">Guess Multiplier (x)</label>
+                <input
+                  type="number"
+                  min={1.1}
+                  max={100}
+                  step={0.01}
+                  value={vTargetGuess}
+                  onChange={(e) => setVTargetGuess(e.target.value)}
+                  className="w-full bg-white dark:bg-[#18171A] border border-stone-300 dark:border-amber-500/[0.14] rounded-lg px-3 py-2 text-xs font-mono text-slate-900 dark:text-white"
+                />
+              </div>
+            )}
             {vGame === 'coin_flip' && (
               <div>
                 <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">Coins Flipped</label>
@@ -394,7 +414,7 @@ export function ProvablyFairModal({
                 </select>
               </div>
             )}
-            {(vGame === 'limbo' || vGame === 'crash' || vGame === 'slide' || vGame === 'chrono_drop' || vGame === 'coin_flip') && (
+            {(vGame === 'limbo' || vGame === 'crash' || vGame === 'slide' || vGame === 'chrono_drop' || vGame === 'coin_flip' || vGame === 'target_drop') && (
               <div>
                 <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">House Edge (%)</label>
                 <input

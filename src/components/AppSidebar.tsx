@@ -9,6 +9,7 @@ import {
   Gem,
   Grid3X3,
   Coins,
+  Crosshair,
   Hourglass,
   Headphones,
   Home,
@@ -187,6 +188,15 @@ const GAME_SHORTCUTS: {
     iconBg: 'bg-gradient-to-br from-amber-400 to-orange-500 text-stone-950 shadow-xs',
     activeTone:
       'bg-gradient-to-r from-amber-500/20 to-orange-500/10 border-amber-500/50 text-amber-800 dark:text-amber-300',
+  },
+  {
+    id: 'target_drop',
+    label: 'Target Drop',
+    tag: 'Guess & Land',
+    icon: Crosshair,
+    iconBg: 'bg-gradient-to-br from-yellow-400 to-rose-500 text-stone-950 shadow-xs',
+    activeTone:
+      'bg-gradient-to-r from-yellow-500/20 to-rose-500/10 border-yellow-500/50 text-yellow-800 dark:text-yellow-300',
   },
   {
     id: 'aurelia_tower',

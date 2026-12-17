@@ -50,6 +50,11 @@ import {
   WHEEL_SEGMENT_WEIGHTS,
 } from '../src/components/games/sandsOfAmun/constants.ts';
 import {
+  clampGuessMultiplier,
+  evaluateTargetDropRound,
+  rollMultiplierFromFloat,
+} from '../src/components/games/targetDrop/targetDropMath.ts';
+import {
   getChronoMultipliers,
 } from '../src/components/games/chronoDrop/chronoMultipliers.ts';
 import type {
@@ -3128,6 +3133,111 @@ export async function playCoinFlip(
     winChance,
     won,
     multiplier: won ? cleanMultiplier : 0,
+    payout,
+    houseEdge,
+    bet,
+  };
+}
+
+// =======================
+// 15. TARGET DROP (guess a multiplier; paid by closeness inside a +/-25% zone)
+// =======================
+export async function playTargetDrop(
+  user: UserRecord,
+  currency: Currency,
+  betAmount: number,
+  guessMultiplier: number,
+  walletType: WalletType = 'main'
+) {
+  const err = validateBetParams(user, currency, betAmount, walletType, 'target_drop');
+  if (err) throw new Error(err);
+  if (!Number.isFinite(guessMultiplier) || guessMultiplier < 1.1 || guessMultiplier > 100) {
+    throw new Error('Target Drop guess must be between 1.10x and 100.00x.');
+  }
+
+  const guess = clampGuessMultiplier(guessMultiplier);
+  const houseEdge = getGameHouseEdgePercent('target_drop');
+  const rtp = (100 - houseEdge) / 100;
+
+  const nonce = user.fairness.nonce++;
+  const { serverSeed, serverSeedHash, clientSeed } = user.fairness;
+
+  const rolled = rollMultiplierFromFloat(fairFloat(serverSeed, clientSeed, nonce, 0));
+  const evaluation = evaluateTargetDropRound(guess, rolled, rtp);
+  const payoutMultiplier = evaluation.payoutMultiplier;
+
+  addWalletBalance(user, walletType, -betAmount);
+  await recordGameTx(
+    user,
+    'bet',
+    currency,
+    -betAmount,
+    `Target Drop guess ${guess.toFixed(2)}x (${walletLabel(walletType)})`,
+    walletType
+  );
+
+  const payout = payoutMultiplier > 0 ? capGamePayout(currency, betAmount * payoutMultiplier) : 0;
+  if (payout > 0) {
+    addWalletBalance(user, walletType, payout);
+    await recordGameTx(
+      user,
+      'payout',
+      currency,
+      payout,
+      `Target Drop ${evaluation.isBullseye ? 'bullseye' : 'hit'} ${rolled.toFixed(2)}x vs ${guess.toFixed(2)}x @ ${payoutMultiplier.toFixed(2)}x`,
+      walletType
+    );
+  }
+
+  const won = payoutMultiplier >= 1;
+  const bet = finalizeBetRecord({
+    user,
+    game: 'target_drop',
+    currency,
+    walletType,
+    betAmount,
+    multiplier: payoutMultiplier,
+    effectiveOdd: payoutMultiplier,
+    payoutAmount: payout,
+    won,
+    qualifiesForWager: payoutMultiplier >= 1.2,
+    summary: `Guess ${guess.toFixed(2)}x · Rolled ${rolled.toFixed(2)}x · ${
+      evaluation.isHit ? `${evaluation.closenessPct.toFixed(1)}% close @ ${payoutMultiplier.toFixed(2)}x` : 'Missed zone'
+    }`,
+    serverSeedHash,
+    clientSeed,
+    nonce,
+    gameData: {
+      guessMultiplier: guess,
+      rolledMultiplier: rolled,
+      payoutMultiplier,
+      closenessPct: evaluation.closenessPct,
+      isHit: evaluation.isHit,
+      isBullseye: evaluation.isBullseye,
+      zoneMin: evaluation.zoneMin,
+      zoneMax: evaluation.zoneMax,
+      houseEdge,
+    },
+  });
+
+  await saveAndSyncPlayer(user, bet);
+
+  return {
+    round: {
+      id: bet.id,
+      betAmount,
+      guessMultiplier: guess,
+      rolledMultiplier: rolled,
+      payoutMultiplier,
+      payoutAmount: payout,
+      closenessPct: evaluation.closenessPct,
+      isHit: evaluation.isHit,
+      isBullseye: evaluation.isBullseye,
+      zoneMin: evaluation.zoneMin,
+      zoneMax: evaluation.zoneMax,
+    },
+    won,
+    multiplier: payoutMultiplier,
     payout,
     houseEdge,
     bet,

@@ -15,6 +15,7 @@ import {
   Gem,
   Grid3X3,
   Coins,
+  Crosshair,
   Hourglass,
   Megaphone,
   Palette,
@@ -111,6 +112,13 @@ const ORIGINAL_CASINO_GAMES: {
     iconBg: 'bg-gradient-to-br from-amber-400 to-orange-500 text-stone-950 shadow-xs',
   },
   {
+    id: 'target_drop',
+    name: 'Target Drop',
+    tagline: 'Guess where the multiplier lands — paid by how close you get',
+    icon: Crosshair,
+    iconBg: 'bg-gradient-to-br from-yellow-400 to-rose-500 text-stone-950 shadow-xs',
+  },
+  {
     id: 'aurelia_tower',
     name: 'Aurelia Tower',
     tagline: '9-floor Aurelia tower with Auto Bet, Live Stats & floatable panels',
@@ -192,6 +200,7 @@ const DEFAULT_HOME_HOUSE_EDGES: Record<GameType, number> = {
   aurelia_tower: 1,
   chrono_drop: 1,
   coin_flip: 1,
+  target_drop: 2,
 };
 
 const SKILL_ZONE_GAMES: {

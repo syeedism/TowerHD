@@ -11,6 +11,7 @@ export type GameType =
   | 'aurelia_tower'
   | 'chrono_drop'
   | 'coin_flip'
+  | 'target_drop'
   | 'blackjack'
   | 'baccarat'
   | 'limbo'

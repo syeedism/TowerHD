@@ -9,6 +9,7 @@ import {
   Gift,
   Grid3X3,
   Coins,
+  Crosshair,
   Hourglass,
   Palette,
   Rocket,
@@ -52,6 +53,7 @@ import { PokerGame } from './poker/PokerGame';
 import { AureliaTowerGame } from './aureliaTower/AureliaTowerGame';
 import { ChronoDropGame } from './chronoDrop/ChronoDropGame';
 import { CoinFlipGame } from './coinFlip/CoinFlipGame';
+import { TargetDropGame } from './targetDrop/TargetDropGame';
 import { AutoBetPanel } from './AutoBetPanel';
 import {
   accumulateGameSessionStats,
@@ -75,6 +77,7 @@ const DEFAULT_GAME_HOUSE_EDGES: Record<GameType, number> = {
   aurelia_tower: 1,
   chrono_drop: 1,
   coin_flip: 1,
+  target_drop: 2,
 };
 
 const GAME_META: Record<
@@ -150,6 +153,11 @@ const GAME_META: Record<
     label: 'Aurelia Tower',
     icon: Crown,
     iconBg: 'bg-gradient-to-br from-yellow-400 via-orange-500 to-red-600 text-stone-950',
+  },
+  target_drop: {
+    label: 'Target Drop',
+    icon: Crosshair,
+    iconBg: 'bg-gradient-to-br from-yellow-400 to-rose-500 text-stone-950',
   },
   coin_flip: {
     label: 'Coin Flip',
@@ -485,6 +493,18 @@ export function GameWindow({
             )}
             {game === 'baccarat' && (
               <BaccaratGame
+                user={user}
+                rates={rates}
+                houseEdge={edge}
+                walletType={walletType}
+                onWalletTypeChange={onWalletTypeChange}
+                onUserUpdate={onUserUpdate}
+                onBetCompleted={handleBetCompleted}
+                onRequireAuth={onRequireAuth}
+              />
+            )}
+            {game === 'target_drop' && (
+              <TargetDropGame
                 user={user}
                 rates={rates}
                 houseEdge={edge}

@@ -59,4 +59,5 @@ export const ALL_GAME_LABELS: Record<GameType, string> = {
   aurelia_tower: 'Aurelia Tower',
   chrono_drop: 'ChronoDrop',
   coin_flip: 'Coin Flip',
+  target_drop: 'Target Drop',
 };

@@ -1,5 +1,10 @@
 import { pickWeightedSandsSymbol, SYMBOLS as SANDS_SYMBOLS } from '../components/games/sandsOfAmun/constants';
 import type { SymbolId } from '../components/games/sandsOfAmun/types';
+import {
+  clampGuessMultiplier,
+  evaluateTargetDropRound,
+  rollMultiplierFromFloat,
+} from '../components/games/targetDrop/targetDropMath';
 import { getChronoMultipliers } from '../components/games/chronoDrop/chronoMultipliers';
 import type { ChronoDropRisk, ChronoDropRows, GameType } from '../types';
 
@@ -69,6 +74,7 @@ export async function verifyBetInBrowser(params: {
   chronoRisk?: ChronoDropRisk;
   chronoRows?: ChronoDropRows;
   coinCount?: number;
+  targetGuess?: number;
   houseEdge?: number;
 }) {
   const computedHash = await sha256HexClient(params.serverSeed);
@@ -233,6 +239,15 @@ export async function verifyBetInBrowser(params: {
     const baseMult = table[rightCount];
     const finalMult = goldenHit ? Math.round(baseMult * 2 * 100) / 100 : baseMult;
     computedOutcome = `ChronoDrop (${risk}, ${rows}R, ${edge.toFixed(2)}% edge): Path [${dirs.join('')}] -> Slot #${rightCount}${goldenHit ? ` · 2× Golden Prism (Row ${goldenRow} Pin ${goldenPin})` : ''} @ ${finalMult.toFixed(2)}x`;
+  } else if (params.game === 'target_drop') {
+    const edge = Math.min(25, Math.max(0.1, Number(params.houseEdge ?? 2) || 2));
+    const guess = clampGuessMultiplier(Number(params.targetGuess ?? 2));
+    const bytes = await hmacSha256Bytes(params.serverSeed, `${params.clientSeed}:${params.nonce}:0`);
+    const rolled = rollMultiplierFromFloat(readUInt32BE(bytes, 0) / 0x100000000);
+    const ev = evaluateTargetDropRound(guess, rolled, (100 - edge) / 100);
+    computedOutcome = `Target Drop (${edge.toFixed(2)}% edge): guess ${guess.toFixed(2)}x, rolled ${rolled.toFixed(2)}x · ${
+      ev.isHit ? `${ev.closenessPct.toFixed(1)}% close, pays ${ev.payoutMultiplier.toFixed(2)}x` : `outside ${ev.zoneMin.toFixed(2)}x–${ev.zoneMax.toFixed(2)}x zone, pays 0x`
+    }`;
   } else if (params.game === 'coin_flip') {
     const coins = Math.min(5, Math.max(1, Math.floor(params.coinCount ?? 1) || 1));
     const edge = Math.min(25, Math.max(0.1, Number(params.houseEdge ?? 1) || 1));

@@ -98,6 +98,7 @@ const DEFAULT_RAIN_CONFIG: RainConfig = {
     aurelia_tower: 1,
     chrono_drop: 1,
     coin_flip: 1,
+    target_drop: 2,
   },
 };
 

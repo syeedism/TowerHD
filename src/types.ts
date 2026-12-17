@@ -17,6 +17,7 @@ export type GameType =
   | 'aurelia_tower'
   | 'chrono_drop'
   | 'coin_flip'
+  | 'target_drop'
   | 'poker';
 export type ColorGameChoice = 'red' | 'green' | 'violet';
 export type GameHouseEdges = Partial<Record<GameType, number>>;
