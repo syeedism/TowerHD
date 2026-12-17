@@ -17,6 +17,7 @@ import {
 } from './server/rainEngine.ts';
 import { startOnchainDepositWatcher } from './server/onchainVerifier.ts';
 import { listLudoLobbySummaries } from './server/ludoEngine.ts';
+import { startPokerTurnWatchdog } from './server/pokerEngine.ts';
 import {
   deleteExpiredSessionsDb,
   getSessionByTokenDb,
@@ -213,6 +214,7 @@ async function bootstrap() {
   }, 15 * 60_000);
 
   startRainScheduler();
+  startPokerTurnWatchdog();
   startOnchainDepositWatcher();
 
   server.listen(PORT, '0.0.0.0', () => {

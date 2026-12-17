@@ -14,12 +14,18 @@ export type GameType =
   | 'color_game'
   | 'sands_of_amun'
   | 'ludo'
-  | 'aurelia_tower';
+  | 'aurelia_tower'
+  | 'chrono_drop'
+  | 'coin_flip'
+  | 'poker';
 export type ColorGameChoice = 'red' | 'green' | 'violet';
 export type GameHouseEdges = Partial<Record<GameType, number>>;
 export type KenoRisk = 'low' | 'medium' | 'high';
 export type TowerDifficulty = 'easy' | 'medium' | 'hard';
 export type AureliaTowerRisk = 'low' | 'medium' | 'high' | 'extreme';
+export type ChronoDropRisk = 'steady' | 'balanced' | 'surge';
+export type ChronoDropRows = 8 | 12 | 16;
+export type CoinFlipSide = 'heads' | 'tails';
 export interface AureliaTowerSession {
   id: string;
   currency: Currency;
@@ -792,4 +798,91 @@ export interface LudoLobbySummary {
   }[];
   createdAt: number;
   startedAt?: number;
+}
+
+export type PokerSuit = 'spades' | 'hearts' | 'diamonds' | 'clubs';
+export type PokerRank = 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14;
+
+export interface PokerCard {
+  rank: PokerRank;
+  suit: PokerSuit;
+}
+
+export type PokerTableKind = 'cash' | 'tournament';
+export type PokerTableVariant = 'texas_holdem' | 'all_in_fold';
+export type PokerTableStatus = 'open' | 'running' | 'finished';
+export type PokerGameStage = 'waiting' | 'preflop' | 'flop' | 'turn' | 'river' | 'showdown';
+export type PokerActionType = 'fold' | 'check' | 'call' | 'bet' | 'raise' | 'all_in';
+
+export interface PokerSeatPublic {
+  seatIndex: number;
+  userId: string;
+  username: string;
+  avatarUrl?: string;
+  stack: number;
+  currentBet: number;
+  totalHandContribution: number;
+  folded: boolean;
+  allIn: boolean;
+  isDealer: boolean;
+  isSmallBlind: boolean;
+  isBigBlind: boolean;
+  holeCards: PokerCard[] | null;
+  lastAction?: string;
+  handCategory?: string;
+  eliminated?: boolean;
+  finishPlace?: number;
+}
+
+export interface PokerTournamentPayout {
+  userId: string;
+  username: string;
+  place: number;
+  amount: number;
+}
+
+export interface PokerTableSummary {
+  id: string;
+  name: string;
+  kind: PokerTableKind;
+  variant: PokerTableVariant;
+  isOfficial: boolean;
+  isPromotional: boolean;
+  promoNote?: string;
+  shareCode: string;
+  createdByUserId: string;
+  createdByUsername: string;
+  smallBlind: number;
+  bigBlind: number;
+  minBuyIn: number;
+  maxBuyIn: number;
+  startingStack: number;
+  tournamentBuyIn: number;
+  guaranteedPrize: number;
+  prizePool: number;
+  blindIntervalMinutes: number;
+  blindLevel: number;
+  maxSeats: number;
+  seatedCount: number;
+  registeredCount: number;
+  isPasscodeProtected: boolean;
+  hostFundedPrize: boolean;
+  status: PokerTableStatus;
+  stage: PokerGameStage;
+  pot: number;
+  winnersSummary?: string;
+  createdAt: string;
+}
+
+export interface PokerTableDetail extends PokerTableSummary {
+  seats: PokerSeatPublic[];
+  communityCards: PokerCard[];
+  currentTurnSeat: number | null;
+  turnDeadlineMs: number | null;
+  minRaiseTo: number;
+  highestBet: number;
+  handNumber: number;
+  actionLog: string[];
+  registeredUserIds: string[];
+  payouts?: PokerTournamentPayout[];
 }

@@ -94,7 +94,10 @@ const DEFAULT_RAIN_CONFIG: RainConfig = {
     color_game: 1,
     sands_of_amun: 1,
     ludo: 2,
+    poker: 0,
     aurelia_tower: 1,
+    chrono_drop: 1,
+    coin_flip: 1,
   },
 };
 
@@ -135,7 +138,11 @@ export default function App() {
     currencyId?: string;
   }>({ open: false, tab: 'deposit' });
   const [activeGame, setActiveGame] = useState<GameType>('mines');
-  const [openedGameWindow, setOpenedGameWindow] = useState<GameType | null>(null);
+  const [openedGameWindow, setOpenedGameWindow] = useState<GameType | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const code = new URLSearchParams(window.location.search).get('poker');
+    return code && code.trim() ? 'poker' : null;
+  });
   const [selectedWallet, setSelectedWallet] = useState<WalletType>('main');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => typeof window !== 'undefined' && window.innerWidth < 1280
@@ -162,6 +169,12 @@ export default function App() {
   const [coinDrops, setCoinDrops] = useState<CoinDropRecord[]>([]);
   const [triviaDrops, setTriviaDrops] = useState<TriviaDropRecord[]>([]);
   const [ludoLobbies, setLudoLobbies] = useState<LudoLobbySummary[]>([]);
+  const [pokerRefreshTick, setPokerRefreshTick] = useState(0);
+  const [initialPokerJoinCode] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const code = new URLSearchParams(window.location.search).get('poker');
+    return code ? code.trim() : null;
+  });
   const [latestLudoMatch, setLatestLudoMatch] = useState<ClientLudoMatch | null>(null);
   const [recentBets, setRecentBets] = useState<BetRecord[]>([]);
   const [onlineCount, setOnlineCount] = useState<number>(1);
@@ -718,6 +731,8 @@ export default function App() {
             if (payload.data && typeof payload.data === 'object') {
               setLatestLudoMatch(payload.data as ClientLudoMatch);
             }
+          } else if (payload.event === 'poker:lobbies' || payload.event === 'poker:table') {
+            setPokerRefreshTick((t) => t + 1);
           } else if (payload.event === 'support:message') {
             const msg = payload.data as SupportMessage;
             setLatestSupportMessage(msg);
@@ -1643,6 +1658,8 @@ export default function App() {
           walletType={selectedWallet}
           ludoLobbies={ludoLobbies}
           latestLudoMatch={latestLudoMatch}
+          pokerRefreshTick={pokerRefreshTick}
+          initialPokerJoinCode={initialPokerJoinCode}
           disableEscapeClose={authModalOpen || fairnessModalOpen}
           onWalletTypeChange={setSelectedWallet}
           onLobbiesUpdated={setLudoLobbies}

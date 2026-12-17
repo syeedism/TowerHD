@@ -24,6 +24,9 @@ import {
 import { applyWagerProgression } from './rainEngine.ts';
 import type {
   AureliaTowerRisk,
+  ChronoDropRisk,
+  ChronoDropRows,
+  CoinFlipSide,
   AureliaTowerSession,
   BetRecord,
   ColorGameChoice,
@@ -46,6 +49,9 @@ import {
   WHEEL_OF_RA_SEGMENTS,
   WHEEL_SEGMENT_WEIGHTS,
 } from '../src/components/games/sandsOfAmun/constants.ts';
+import {
+  getChronoMultipliers,
+} from '../src/components/games/chronoDrop/chronoMultipliers.ts';
 import type {
   CanopicBonusState,
   CanopicJarItem,
@@ -2897,5 +2903,233 @@ export async function rotateServerSeed(user: UserRecord) {
     newServerSeedHash: user.fairness.serverSeedHash,
     clientSeed: user.fairness.clientSeed,
     nonce: user.fairness.nonce,
+  };
+}
+
+// =======================
+// 13. CHRONODROP (8/12/16 hex rows + 2x Golden Hourglass Prism)
+// =======================
+export async function playChronoDrop(
+  user: UserRecord,
+  currency: Currency,
+  betAmount: number,
+  risk: ChronoDropRisk = 'balanced',
+  rows: ChronoDropRows = 12,
+  walletType: WalletType = 'main'
+) {
+  const err = validateBetParams(user, currency, betAmount, walletType, 'chrono_drop');
+  if (err) throw new Error(err);
+  if (!['steady', 'balanced', 'surge'].includes(risk)) {
+    throw new Error('ChronoDrop risk must be steady, balanced, or surge.');
+  }
+  if (rows !== 8 && rows !== 12 && rows !== 16) {
+    throw new Error('ChronoDrop chamber depth must be 8, 12, or 16 rows.');
+  }
+
+  const houseEdge = getGameHouseEdgePercent('chrono_drop');
+  const nonce = user.fairness.nonce++;
+  const { serverSeed, serverSeedHash, clientSeed } = user.fairness;
+
+  const hmacBuf = hmacSha256Buffer(serverSeed, `${clientSeed}:${nonce}`);
+  const hmacHex = hmacBuf.toString('hex');
+
+  const directions: ('L' | 'R')[] = [];
+  let rightCount = 0;
+  const goldenRow = Math.floor(rows / 2);
+  let pinAtGoldenRow = 0;
+
+  for (let i = 0; i < rows; i++) {
+    if (i === goldenRow) {
+      pinAtGoldenRow = rightCount;
+    }
+    const dir = hmacBuf[i] % 2 === 0 ? 'L' : 'R';
+    directions.push(dir);
+    if (dir === 'R') {
+      rightCount += 1;
+    }
+  }
+
+  const b16 = hmacBuf[16];
+  const b17 = hmacBuf[17];
+  const goldenValue = (b16 << 8) | b17;
+  const goldenPin = goldenValue % (goldenRow + 1);
+  const goldenHit = pinAtGoldenRow === goldenPin;
+
+  const table = getChronoMultipliers(risk, rows, houseEdge);
+  const baseMultiplier = table[rightCount];
+  const finalMultiplier = goldenHit
+    ? Math.round(baseMultiplier * 2 * 100) / 100
+    : baseMultiplier;
+
+  addWalletBalance(user, walletType, -betAmount);
+  await recordGameTx(
+    user,
+    'bet',
+    currency,
+    -betAmount,
+    `ChronoDrop (${risk}, ${rows}R · ${walletLabel(walletType)})`,
+    walletType
+  );
+
+  const payout = finalMultiplier > 0 ? capGamePayout(currency, betAmount * finalMultiplier) : 0;
+  if (payout > 0) {
+    addWalletBalance(user, walletType, payout);
+    await recordGameTx(
+      user,
+      'payout',
+      currency,
+      payout,
+      `ChronoDrop slot ${rightCount}${goldenHit ? ' (2x Prism)' : ''} @ ${finalMultiplier.toFixed(2)}x`,
+      walletType
+    );
+  }
+
+  const won = finalMultiplier >= 1;
+  const qualifiesForWager = finalMultiplier >= 1.2;
+
+  const bet = finalizeBetRecord({
+    user,
+    game: 'chrono_drop',
+    currency,
+    walletType,
+    betAmount,
+    multiplier: finalMultiplier,
+    effectiveOdd: finalMultiplier,
+    payoutAmount: payout,
+    won,
+    qualifiesForWager,
+    summary: `${risk.toUpperCase()} ${rows}R · Slot ${rightCount}${goldenHit ? ' · 2x Prism' : ''} @ ${finalMultiplier.toFixed(2)}x`,
+    serverSeedHash,
+    clientSeed,
+    nonce,
+    gameData: {
+      risk,
+      rows,
+      slotIndex: rightCount,
+      goldenRow,
+      goldenPin,
+      goldenHit,
+      baseMultiplier,
+      finalMultiplier,
+      houseEdge,
+    },
+  });
+
+  await saveAndSyncPlayer(user, bet);
+
+  return {
+    outcome: {
+      hmacHex,
+      directions,
+      slotIndex: rightCount,
+      goldenRow,
+      goldenPin,
+      goldenHit,
+      baseMultiplier,
+      finalMultiplier,
+    },
+    multiplier: finalMultiplier,
+    payout,
+    houseEdge,
+    bet,
+  };
+}
+
+// =======================
+// 14. COIN FLIP (call Heads/Tails across 1–5 coins; every coin must match)
+// =======================
+export const COIN_FLIP_MAX_COINS = 5;
+
+export async function playCoinFlip(
+  user: UserRecord,
+  currency: Currency,
+  betAmount: number,
+  pick: CoinFlipSide,
+  coinCount = 1,
+  walletType: WalletType = 'main'
+) {
+  const err = validateBetParams(user, currency, betAmount, walletType, 'coin_flip');
+  if (err) throw new Error(err);
+  if (pick !== 'heads' && pick !== 'tails') {
+    throw new Error('Coin Flip pick must be heads or tails.');
+  }
+  if (!Number.isInteger(coinCount) || coinCount < 1 || coinCount > COIN_FLIP_MAX_COINS) {
+    throw new Error(`Coin Flip supports 1 to ${COIN_FLIP_MAX_COINS} coins.`);
+  }
+
+  const houseEdge = getGameHouseEdgePercent('coin_flip');
+  const rtp = (100 - houseEdge) / 100;
+  // Every coin must match, so win chance is 0.5^n and the fair multiplier is 2^n.
+  const winChance = Math.round(Math.pow(0.5, coinCount) * 100 * 10000) / 10000;
+  const cleanMultiplier = Math.round(rtp * Math.pow(2, coinCount) * 100) / 100;
+
+  const nonce = user.fairness.nonce++;
+  const { serverSeed, serverSeedHash, clientSeed } = user.fairness;
+
+  const flips: CoinFlipSide[] = [];
+  for (let i = 0; i < coinCount; i++) {
+    flips.push(fairFloat(serverSeed, clientSeed, nonce, i) < 0.5 ? 'heads' : 'tails');
+  }
+  const won = flips.every((side) => side === pick);
+
+  addWalletBalance(user, walletType, -betAmount);
+  await recordGameTx(
+    user,
+    'bet',
+    currency,
+    -betAmount,
+    `Coin Flip ${pick} x${coinCount} (${walletLabel(walletType)})`,
+    walletType
+  );
+
+  const payout = won ? capGamePayout(currency, betAmount * cleanMultiplier) : 0;
+  if (won && payout > 0) {
+    addWalletBalance(user, walletType, payout);
+    await recordGameTx(
+      user,
+      'payout',
+      currency,
+      payout,
+      `Coin Flip win ${pick} x${coinCount} @ ${cleanMultiplier.toFixed(2)}x`,
+      walletType
+    );
+  }
+
+  const bet = finalizeBetRecord({
+    user,
+    game: 'coin_flip',
+    currency,
+    walletType,
+    betAmount,
+    multiplier: won ? cleanMultiplier : 0,
+    effectiveOdd: cleanMultiplier,
+    payoutAmount: payout,
+    won,
+    qualifiesForWager: cleanMultiplier >= 1.2,
+    summary: `${pick.toUpperCase()} x${coinCount} · Landed ${flips.join('/')} @ ${cleanMultiplier.toFixed(2)}x`,
+    serverSeedHash,
+    clientSeed,
+    nonce,
+    gameData: {
+      pick,
+      coinCount,
+      flips,
+      winChance,
+      houseEdge,
+    },
+  });
+
+  await saveAndSyncPlayer(user, bet);
+
+  return {
+    pick,
+    coinCount,
+    flips,
+    winChance,
+    won,
+    multiplier: won ? cleanMultiplier : 0,
+    payout,
+    houseEdge,
+    bet,
   };
 }

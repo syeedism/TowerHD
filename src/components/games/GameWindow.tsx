@@ -8,6 +8,8 @@ import {
   Gem,
   Gift,
   Grid3X3,
+  Coins,
+  Hourglass,
   Palette,
   Rocket,
   ShieldCheck,
@@ -46,7 +48,10 @@ import { SlideGame } from './SlideGame';
 import { ColorGame } from './ColorGame';
 import { SandsOfAmunGame } from './SandsOfAmunGame';
 import { LudoGame } from './LudoGame';
+import { PokerGame } from './poker/PokerGame';
 import { AureliaTowerGame } from './aureliaTower/AureliaTowerGame';
+import { ChronoDropGame } from './chronoDrop/ChronoDropGame';
+import { CoinFlipGame } from './coinFlip/CoinFlipGame';
 import { AutoBetPanel } from './AutoBetPanel';
 import {
   accumulateGameSessionStats,
@@ -66,7 +71,10 @@ const DEFAULT_GAME_HOUSE_EDGES: Record<GameType, number> = {
   color_game: 1,
   sands_of_amun: 1,
   ludo: 2,
+  poker: 0,
   aurelia_tower: 1,
+  chrono_drop: 1,
+  coin_flip: 1,
 };
 
 const GAME_META: Record<
@@ -133,10 +141,25 @@ const GAME_META: Record<
     icon: Swords,
     iconBg: 'bg-gradient-to-br from-cyan-500 to-emerald-500 text-stone-950',
   },
+  poker: {
+    label: 'PvP Poker',
+    icon: Spade,
+    iconBg: 'bg-gradient-to-br from-emerald-500 via-teal-500 to-amber-400 text-stone-950',
+  },
   aurelia_tower: {
     label: 'Aurelia Tower',
     icon: Crown,
     iconBg: 'bg-gradient-to-br from-yellow-400 via-orange-500 to-red-600 text-stone-950',
+  },
+  coin_flip: {
+    label: 'Coin Flip',
+    icon: Coins,
+    iconBg: 'bg-gradient-to-br from-amber-400 to-orange-500 text-stone-950',
+  },
+  chrono_drop: {
+    label: 'ChronoDrop',
+    icon: Hourglass,
+    iconBg: 'bg-gradient-to-br from-red-600 via-amber-400 to-orange-500 text-stone-950',
   },
 };
 
@@ -149,6 +172,8 @@ interface GameWindowProps {
   walletType: WalletType;
   ludoLobbies?: LudoLobbySummary[];
   latestLudoMatch?: ClientLudoMatch | null;
+  pokerRefreshTick?: number;
+  initialPokerJoinCode?: string | null;
   disableEscapeClose?: boolean;
   onWalletTypeChange: (w: WalletType) => void;
   onLobbiesUpdated?: (lobbies: LudoLobbySummary[]) => void;
@@ -168,6 +193,8 @@ export function GameWindow({
   walletType,
   ludoLobbies = [],
   latestLudoMatch = null,
+  pokerRefreshTick = 0,
+  initialPokerJoinCode = null,
   disableEscapeClose = false,
   onWalletTypeChange,
   onLobbiesUpdated,
@@ -229,7 +256,7 @@ export function GameWindow({
   const edge = gameHouseEdges?.[game] ?? DEFAULT_GAME_HOUSE_EDGES[game];
   const isDisabled = Boolean(siteSettings?.disabledGames?.includes(game));
   const isAutoBetUnsupported =
-    game === 'mines' || game === 'tower' || game === 'blackjack' || game === 'ludo';
+    game === 'mines' || game === 'tower' || game === 'blackjack' || game === 'ludo' || game === 'poker';
   const autoBetUnsupportedReason =
     game === 'mines'
       ? 'Mines needs manual tile picks after each bet. Live session stats still track every round.'
@@ -239,6 +266,8 @@ export function GameWindow({
           ? 'Blackjack needs manual hit/stand decisions. Live session stats still track every hand.'
           : game === 'ludo'
             ? 'PvP Ludo needs manual rolls and moves. Live session stats track completed matches.'
+            : game === 'poker'
+              ? 'PvP Poker is live multiplayer at real tables and tournaments.'
             : undefined;
 
   const selectedBalance = user
@@ -378,7 +407,7 @@ export function GameWindow({
       {/* Focused Game Panel Container */}
       <main
         className={`relative z-10 flex-1 flex flex-col justify-center ${
-          game === 'aurelia_tower' ? 'p-2.5 sm:p-4' : 'p-3 sm:p-6'
+          game === 'aurelia_tower' || game === 'chrono_drop' || game === 'poker' ? 'p-2.5 sm:p-4' : 'p-3 sm:p-6'
         }`}
       >
         <div className="w-full max-w-6xl mx-auto space-y-3">
@@ -390,7 +419,7 @@ export function GameWindow({
             </div>
           )}
 
-          {game !== 'aurelia_tower' && (
+          {game !== 'aurelia_tower' && game !== 'chrono_drop' && game !== 'poker' && (
             <AutoBetPanel
               gameLabel={meta.label}
               balance={selectedBalance}
@@ -456,6 +485,18 @@ export function GameWindow({
             )}
             {game === 'baccarat' && (
               <BaccaratGame
+                user={user}
+                rates={rates}
+                houseEdge={edge}
+                walletType={walletType}
+                onWalletTypeChange={onWalletTypeChange}
+                onUserUpdate={onUserUpdate}
+                onBetCompleted={handleBetCompleted}
+                onRequireAuth={onRequireAuth}
+              />
+            )}
+            {game === 'coin_flip' && (
+              <CoinFlipGame
                 user={user}
                 rates={rates}
                 houseEdge={edge}
@@ -538,6 +579,15 @@ export function GameWindow({
                 onRequireAuth={onRequireAuth}
               />
             )}
+            {game === 'poker' && (
+              <PokerGame
+                user={user}
+                pokerRefreshTick={pokerRefreshTick}
+                initialJoinCode={initialPokerJoinCode}
+                onUserUpdate={onUserUpdate}
+                onRequireAuth={onRequireAuth}
+              />
+            )}
             {game === 'ludo' && (
               <LudoGame
                 user={user}
@@ -550,6 +600,20 @@ export function GameWindow({
                 onUserUpdate={onUserUpdate}
                 onBetCompleted={handleBetCompleted}
                 onRequireAuth={onRequireAuth}
+              />
+            )}
+            {game === 'chrono_drop' && (
+              <ChronoDropGame
+                user={user}
+                rates={rates}
+                houseEdge={edge}
+                siteSettings={siteSettings}
+                walletType={walletType}
+                onWalletTypeChange={onWalletTypeChange}
+                onUserUpdate={onUserUpdate}
+                onBetCompleted={handleBetCompleted}
+                onRequireAuth={onRequireAuth}
+                onOpenProvablyFair={onOpenProvablyFair}
               />
             )}
             {game === 'aurelia_tower' && (

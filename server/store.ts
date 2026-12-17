@@ -42,6 +42,8 @@ export const ALL_GAME_TYPES: GameType[] = [
   'dice',
   'tower',
   'aurelia_tower',
+  'chrono_drop',
+  'coin_flip',
   'blackjack',
   'baccarat',
   'limbo',
@@ -51,6 +53,7 @@ export const ALL_GAME_TYPES: GameType[] = [
   'color_game',
   'sands_of_amun',
   'ludo',
+  'poker',
 ];
 
 export const DEFAULT_GAME_HOUSE_EDGES: Record<GameType, number> = {
@@ -58,6 +61,8 @@ export const DEFAULT_GAME_HOUSE_EDGES: Record<GameType, number> = {
   dice: 1,
   tower: 1,
   aurelia_tower: 1,
+  chrono_drop: 1,
+  coin_flip: 1,
   blackjack: 0.5,
   baccarat: 1,
   limbo: 1,
@@ -67,6 +72,7 @@ export const DEFAULT_GAME_HOUSE_EDGES: Record<GameType, number> = {
   color_game: 1,
   sands_of_amun: 1,
   ludo: 2,
+  poker: 0,
 };
 
 export function sanitizeGameHouseEdges(

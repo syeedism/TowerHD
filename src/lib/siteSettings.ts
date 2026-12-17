@@ -55,5 +55,8 @@ export const ALL_GAME_LABELS: Record<GameType, string> = {
   color_game: 'Color Game',
   sands_of_amun: 'Sands of Amun',
   ludo: 'PvP Ludo',
+  poker: 'PvP Poker',
   aurelia_tower: 'Aurelia Tower',
+  chrono_drop: 'ChronoDrop',
+  coin_flip: 'Coin Flip',
 };
