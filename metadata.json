@@ -1,0 +1,8 @@
+{
+  "name": "Aurelia Tower",
+  "description": "Animated provably fair tower game with auto bet, live stats, modular float/fix panels, and procedural audio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
