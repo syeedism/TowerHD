@@ -1,5 +1,6 @@
 import { pickWeightedSandsSymbol, SYMBOLS as SANDS_SYMBOLS } from '../components/games/sandsOfAmun/constants';
 import type { SymbolId } from '../components/games/sandsOfAmun/types';
+import { AURELIA_BOARD_SPECS, type AureliaBoardSize } from './aureliaKeno';
 import {
   clampGuessMultiplier,
   evaluateTargetDropRound,
@@ -76,6 +77,7 @@ export async function verifyBetInBrowser(params: {
   coinCount?: number;
   targetGuess?: number;
   houseEdge?: number;
+  boardSize?: number;
 }) {
   const computedHash = await sha256HexClient(params.serverSeed);
   const hashMatches = computedHash.toLowerCase() === params.serverSeedHash.toLowerCase();
@@ -117,6 +119,22 @@ export async function verifyBetInBrowser(params: {
       floorRows.push(`F${f + 1}:[${cols.slice(0, bombs).sort((a, b) => a - b).join(',')}]`);
     }
     computedOutcome = `Bomb columns: ${floorRows.join(' ')}`;
+  } else if (params.game === 'aurelia_keno') {
+    const spec = AURELIA_BOARD_SPECS[params.boardSize as AureliaBoardSize];
+    if (!spec) {
+      computedOutcome = 'Unsupported board size (use 20, 30, 40, 50, 60, 70 or 90).';
+    } else {
+      const pool = Array.from({ length: spec.size }, (_, i) => i + 1);
+      const shuffled = await fairShuffleClient(
+        pool,
+        params.serverSeed,
+        params.clientSeed,
+        params.nonce,
+        'aurelia_keno'
+      );
+      const drawn = shuffled.slice(0, spec.drawCount).sort((a, b) => a - b);
+      computedOutcome = `Drawn ${spec.drawCount} of ${spec.size}: [${drawn.join(', ')}]`;
+    }
   } else if (params.game === 'aurelia_tower') {
     const risk = params.aureliaTowerRisk ?? 'medium';
     const cfg =

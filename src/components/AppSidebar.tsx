@@ -207,6 +207,15 @@ const GAME_SHORTCUTS: {
     activeTone:
       'bg-gradient-to-r from-amber-500/20 to-red-500/10 border-amber-500/50 text-amber-800 dark:text-amber-300',
   },
+  {
+    id: 'aurelia_keno',
+    label: 'Aurelia Keno',
+    tag: '7 Boards',
+    icon: Grid3X3,
+    iconBg: 'bg-gradient-to-br from-amber-400 to-yellow-600 text-stone-950 shadow-xs',
+    activeTone:
+      'bg-gradient-to-r from-amber-500/20 to-yellow-500/10 border-amber-500/50 text-amber-800 dark:text-amber-300',
+  },
 ];
 
 export function AppSidebar({

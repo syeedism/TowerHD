@@ -22,6 +22,13 @@ import {
   upsertUserDb,
 } from '../src/db/repository.ts';
 import { applyWagerProgression } from './rainEngine.ts';
+import {
+  AURELIA_BOARD_SPECS,
+  getAureliaPayoutTable,
+  isAureliaBoardSize,
+  isAureliaRisk,
+  type AureliaRisk,
+} from '../src/lib/aureliaKeno.ts';
 import type {
   AureliaTowerRisk,
   ChronoDropRisk,
@@ -1579,6 +1586,124 @@ export async function playLimbo(
     won,
     multiplier: won ? cleanTarget : 0,
     payout,
+    bet,
+  };
+}
+
+// =======================
+// 7b. AURELIA KENO (7 board sizes, 4 risk tiers, server-authoritative)
+// =======================
+export async function playAureliaKeno(
+  user: UserRecord,
+  currency: Currency,
+  betAmount: number,
+  boardSizeInput: number,
+  picksInput: number[],
+  risk: AureliaRisk = 'medium',
+  walletType: WalletType = 'main'
+) {
+  const err = validateBetParams(user, currency, betAmount, walletType, 'aurelia_keno');
+  if (err) throw new Error(err);
+
+  const boardSize = Math.trunc(Number(boardSizeInput));
+  if (!isAureliaBoardSize(boardSize)) {
+    throw new Error('Board size must be 20, 30, 40, 50, 60, 70 or 90.');
+  }
+  if (!isAureliaRisk(risk)) {
+    throw new Error('Risk must be low, medium, high or extreme.');
+  }
+  if (!Array.isArray(picksInput)) {
+    throw new Error('Picks must be an array of numbers.');
+  }
+  const spec = AURELIA_BOARD_SPECS[boardSize];
+
+  const uniquePicks = Array.from(
+    new Set(picksInput.map((n) => Math.trunc(Number(n))).filter((n) => n >= 1 && n <= boardSize))
+  ).sort((a, b) => a - b);
+  if (uniquePicks.length < 1 || uniquePicks.length > spec.maxPicks) {
+    throw new Error(`Select between 1 and ${spec.maxPicks} numbers (1-${boardSize}).`);
+  }
+
+  const nonce = user.fairness.nonce++;
+  const { serverSeed, serverSeedHash, clientSeed } = user.fairness;
+
+  const pool = Array.from({ length: boardSize }, (_, i) => i + 1);
+  const shuffled = fairShuffle(pool, serverSeed, clientSeed, nonce, 'aurelia_keno');
+  const drawn = shuffled.slice(0, spec.drawCount).sort((a, b) => a - b);
+  const pickSet = new Set(uniquePicks);
+  const hits = drawn.filter((n) => pickSet.has(n));
+
+  const houseEdge = getGameHouseEdgePercent('aurelia_keno');
+  const table = getAureliaPayoutTable(boardSize, risk, uniquePicks.length, houseEdge);
+  const multiplier = table[hits.length] ?? 0;
+  const firstPositiveMult = table.find((m) => m >= 1.2) ?? table.find((m) => m > 0) ?? 0;
+  const won = multiplier > 0;
+
+  addWalletBalance(user, walletType, -betAmount);
+  await recordGameTx(
+    user,
+    'bet',
+    currency,
+    -betAmount,
+    `Aurelia Keno (${boardSize}, ${risk}, ${uniquePicks.length} picks \u00b7 ${walletLabel(walletType)})`,
+    walletType
+  );
+
+  const payout = won ? capGamePayout(currency, betAmount * multiplier) : 0;
+  if (won && payout > 0) {
+    addWalletBalance(user, walletType, payout);
+    await recordGameTx(
+      user,
+      'payout',
+      currency,
+      payout,
+      `Aurelia Keno ${hits.length}/${uniquePicks.length} hits @ ${multiplier.toFixed(2)}x`,
+      walletType
+    );
+  }
+
+  const effectiveOdd = multiplier > 0 ? multiplier : firstPositiveMult;
+  const qualifiesForWager = won ? multiplier >= 1.2 : firstPositiveMult >= 1.2;
+
+  const bet = finalizeBetRecord({
+    user,
+    game: 'aurelia_keno',
+    currency,
+    walletType,
+    betAmount,
+    multiplier,
+    effectiveOdd,
+    payoutAmount: payout,
+    won,
+    qualifiesForWager,
+    summary: `Matched ${hits.length}/${uniquePicks.length} (${boardSize}, ${risk}) @ ${multiplier.toFixed(2)}x`,
+    serverSeedHash,
+    clientSeed,
+    nonce,
+    gameData: {
+      boardSize,
+      drawCount: spec.drawCount,
+      risk,
+      picks: uniquePicks,
+      drawn,
+      hits,
+      hitCount: hits.length,
+      houseEdge,
+    },
+  });
+
+  await saveAndSyncPlayer(user, bet);
+
+  return {
+    boardSize,
+    risk,
+    picks: uniquePicks,
+    drawn,
+    hits,
+    multiplier,
+    payout,
+    won,
+    table,
     bet,
   };
 }

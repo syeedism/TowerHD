@@ -55,6 +55,7 @@ export const ALL_GAME_TYPES: GameType[] = [
   'sands_of_amun',
   'ludo',
   'poker',
+  'aurelia_keno',
 ];
 
 export const DEFAULT_GAME_HOUSE_EDGES: Record<GameType, number> = {
@@ -75,6 +76,7 @@ export const DEFAULT_GAME_HOUSE_EDGES: Record<GameType, number> = {
   sands_of_amun: 1,
   ludo: 2,
   poker: 0,
+  aurelia_keno: 1.5,
 };
 
 export function sanitizeGameHouseEdges(

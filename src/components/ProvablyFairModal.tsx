@@ -40,6 +40,7 @@ export function ProvablyFairModal({
   const [vCoinCount, setVCoinCount] = useState(1);
   const [vTargetGuess, setVTargetGuess] = useState('2.00');
   const [vHouseEdge, setVHouseEdge] = useState('1');
+  const [vBoardSize, setVBoardSize] = useState('40');
   const [verifyOutput, setVerifyOutput] = useState<{
     hashMatches: boolean;
     computedHash: string;
@@ -64,6 +65,9 @@ export function ProvablyFairModal({
       }
       if (inspectBet.game === 'tower' && typeof inspectBet.gameData.difficulty === 'string') {
         setVTowerDiff(inspectBet.gameData.difficulty as 'easy' | 'medium' | 'hard');
+      }
+      if (inspectBet.game === 'aurelia_keno' && typeof inspectBet.gameData.boardSize === 'number') {
+        setVBoardSize(String(inspectBet.gameData.boardSize));
       }
       if (inspectBet.game === 'aurelia_tower' && typeof inspectBet.gameData.risk === 'string') {
         setVAureliaRisk(inspectBet.gameData.risk as 'low' | 'medium' | 'high' | 'extreme');
@@ -150,6 +154,7 @@ export function ProvablyFairModal({
       coinCount: vCoinCount,
       targetGuess: Number(vTargetGuess) || 2,
       houseEdge: Number(vHouseEdge) || 1,
+      boardSize: Number(vBoardSize) || 40,
     });
     setVerifyOutput(result);
   };
@@ -298,6 +303,7 @@ export function ProvablyFairModal({
                   <option value="sands_of_amun">Sands of Amun</option>
                   <option value="ludo">PvP Ludo</option>
                   <option value="poker">PvP Poker</option>
+                  <option value="aurelia_keno">Aurelia Keno</option>
                 </select>
               </div>
               <div>
@@ -336,6 +342,21 @@ export function ProvablyFairModal({
                   <option value="easy">Easy (1 trap)</option>
                   <option value="medium">Medium (2 traps)</option>
                   <option value="hard">Hard (3 traps)</option>
+                </select>
+              </div>
+            )}
+
+            {vGame === 'aurelia_keno' && (
+              <div>
+                <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">Board Size</label>
+                <select
+                  value={vBoardSize}
+                  onChange={(e) => setVBoardSize(e.target.value)}
+                  className="w-full bg-white dark:bg-[#18171A] border border-stone-300 dark:border-amber-500/[0.14] rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white"
+                >
+                  {[20, 30, 40, 50, 60, 70, 90].map((n) => (
+                    <option key={n} value={n}>{n} numbers</option>
+                  ))}
                 </select>
               </div>
             )}

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import type { AureliaRisk } from '../src/lib/aureliaKeno.ts';
 import express from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import QRCode from 'qrcode';
@@ -92,6 +93,7 @@ import {
   playCrash,
   playDice,
   playKeno,
+  playAureliaKeno,
   playLimbo,
   playSlide,
   revealMinesTile,
@@ -2333,6 +2335,34 @@ export function createApiRouter() {
       res.json({ ...result, user: sanitizeUserForClient(user) });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to play Keno.' });
+    }
+  });
+
+  router.post('/games/aurelia-keno/play', requireAuth, async (req: AuthedRequest, res: Response) => {
+    try {
+      const user = req.authUser!;
+      const { betAmount, boardSize, picks, risk, walletType } = req.body as {
+        betAmount: number;
+        boardSize: number;
+        picks: number[];
+        risk?: AureliaRisk;
+        walletType?: WalletType;
+      };
+      const result = await playAureliaKeno(
+        user,
+        'USDT',
+        Number(betAmount),
+        Number(boardSize),
+        picks,
+        risk || 'medium',
+        normalizeWalletType(walletType)
+      );
+      broadcastBet(result.bet);
+      res.json({ ...result, user: sanitizeUserForClient(user) });
+    } catch (err) {
+      res
+        .status(400)
+        .json({ error: err instanceof Error ? err.message : 'Failed to play Aurelia Keno.' });
     }
   });
 

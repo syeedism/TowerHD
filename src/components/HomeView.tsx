@@ -126,6 +126,13 @@ const ORIGINAL_CASINO_GAMES: {
     iconBg: 'bg-gradient-to-br from-yellow-400 via-orange-500 to-red-600 text-stone-950 shadow-xs',
   },
   {
+    id: 'aurelia_keno',
+    name: 'Aurelia Keno',
+    tagline: 'Seven board sizes (20-90) and four risk tiers',
+    icon: Grid3X3,
+    iconBg: 'bg-gradient-to-br from-amber-400 to-yellow-600 text-stone-950 shadow-xs',
+  },
+  {
     id: 'blackjack',
     name: 'Blackjack',
     tagline: 'Classic 21 with 3:2 natural payouts',
@@ -197,6 +204,7 @@ const DEFAULT_HOME_HOUSE_EDGES: Record<GameType, number> = {
   sands_of_amun: 1,
   ludo: 2,
   poker: 0,
+  aurelia_keno: 1.5,
   aurelia_tower: 1,
   chrono_drop: 1,
   coin_flip: 1,

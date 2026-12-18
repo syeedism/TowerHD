@@ -48,6 +48,7 @@ const DEFAULT_GAME_HOUSE_EDGES: Record<GameType, number> = {
   sands_of_amun: 1,
   ludo: 2,
   poker: 0,
+  aurelia_keno: 1.5,
   aurelia_tower: 1,
   chrono_drop: 1,
   coin_flip: 1,
@@ -128,6 +129,13 @@ const GAME_CARDS: {
     subtitle: '9-Floor Aurelia',
     icon: Crown,
     iconWrap: 'bg-gradient-to-br from-yellow-400 via-orange-500 to-red-600 text-stone-950',
+  },
+  {
+    id: 'aurelia_keno',
+    label: 'Aurelia Keno',
+    subtitle: '7 boards · 4 risks',
+    icon: Grid3X3,
+    iconWrap: 'bg-gradient-to-br from-amber-400 to-yellow-600 text-stone-950',
   },
   {
     id: 'blackjack',

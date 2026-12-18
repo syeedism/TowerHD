@@ -44,6 +44,7 @@ import { BlackjackGame } from './BlackjackGame';
 import { BaccaratGame } from './BaccaratGame';
 import { LimboGame } from './LimboGame';
 import { KenoGame } from './KenoGame';
+import { AureliaKenoGame } from './AureliaKenoGame';
 import { CrashGame } from './CrashGame';
 import { SlideGame } from './SlideGame';
 import { ColorGame } from './ColorGame';
@@ -74,6 +75,7 @@ const DEFAULT_GAME_HOUSE_EDGES: Record<GameType, number> = {
   sands_of_amun: 1,
   ludo: 2,
   poker: 0,
+  aurelia_keno: 1.5,
   aurelia_tower: 1,
   chrono_drop: 1,
   coin_flip: 1,
@@ -153,6 +155,11 @@ const GAME_META: Record<
     label: 'Aurelia Tower',
     icon: Crown,
     iconBg: 'bg-gradient-to-br from-yellow-400 via-orange-500 to-red-600 text-stone-950',
+  },
+  aurelia_keno: {
+    label: 'Aurelia Keno',
+    icon: Grid3X3,
+    iconBg: 'bg-gradient-to-br from-amber-400 to-yellow-600 text-stone-950',
   },
   target_drop: {
     label: 'Target Drop',
@@ -541,6 +548,18 @@ export function GameWindow({
             )}
             {game === 'keno' && (
               <KenoGame
+                user={user}
+                rates={rates}
+                houseEdge={edge}
+                walletType={walletType}
+                onWalletTypeChange={onWalletTypeChange}
+                onUserUpdate={onUserUpdate}
+                onBetCompleted={handleBetCompleted}
+                onRequireAuth={onRequireAuth}
+              />
+            )}
+            {game === 'aurelia_keno' && (
+              <AureliaKenoGame
                 user={user}
                 rates={rates}
                 houseEdge={edge}

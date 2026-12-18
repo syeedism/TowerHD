@@ -95,6 +95,7 @@ const DEFAULT_RAIN_CONFIG: RainConfig = {
     sands_of_amun: 1,
     ludo: 2,
     poker: 0,
+    aurelia_keno: 1.5,
     aurelia_tower: 1,
     chrono_drop: 1,
     coin_flip: 1,
