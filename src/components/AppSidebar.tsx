@@ -8,6 +8,9 @@ import {
   Gamepad2,
   Gem,
   Grid3X3,
+  Coins,
+  Crosshair,
+  Hourglass,
   Headphones,
   Home,
   MessageSquare,
@@ -169,6 +172,33 @@ const GAME_SHORTCUTS: {
       'bg-gradient-to-r from-amber-500/20 to-yellow-500/10 border-amber-500/50 text-amber-800 dark:text-amber-300',
   },
   {
+    id: 'chrono_drop',
+    label: 'ChronoDrop',
+    tag: '2× Prism',
+    icon: Hourglass,
+    iconBg: 'bg-gradient-to-br from-red-600 via-amber-400 to-orange-500 text-stone-950 shadow-xs',
+    activeTone:
+      'bg-gradient-to-r from-amber-500/20 to-red-500/10 border-amber-500/50 text-amber-800 dark:text-amber-300',
+  },
+  {
+    id: 'coin_flip',
+    label: 'Coin Flip',
+    tag: '1–5 Coins',
+    icon: Coins,
+    iconBg: 'bg-gradient-to-br from-amber-400 to-orange-500 text-stone-950 shadow-xs',
+    activeTone:
+      'bg-gradient-to-r from-amber-500/20 to-orange-500/10 border-amber-500/50 text-amber-800 dark:text-amber-300',
+  },
+  {
+    id: 'target_drop',
+    label: 'Target Drop',
+    tag: 'Guess & Land',
+    icon: Crosshair,
+    iconBg: 'bg-gradient-to-br from-yellow-400 to-rose-500 text-stone-950 shadow-xs',
+    activeTone:
+      'bg-gradient-to-r from-yellow-500/20 to-rose-500/10 border-yellow-500/50 text-yellow-800 dark:text-yellow-300',
+  },
+  {
     id: 'aurelia_tower',
     label: 'Aurelia Tower',
     tag: '9-Floor',
@@ -176,6 +206,15 @@ const GAME_SHORTCUTS: {
     iconBg: 'bg-gradient-to-br from-yellow-400 via-orange-500 to-red-600 text-stone-950 shadow-xs',
     activeTone:
       'bg-gradient-to-r from-amber-500/20 to-red-500/10 border-amber-500/50 text-amber-800 dark:text-amber-300',
+  },
+  {
+    id: 'aurelia_keno',
+    label: 'Aurelia Keno',
+    tag: '7 Boards',
+    icon: Grid3X3,
+    iconBg: 'bg-gradient-to-br from-amber-400 to-yellow-600 text-stone-950 shadow-xs',
+    activeTone:
+      'bg-gradient-to-r from-amber-500/20 to-yellow-500/10 border-amber-500/50 text-amber-800 dark:text-amber-300',
   },
 ];
 
@@ -487,6 +526,43 @@ export function AppSidebar({
                   }`}
                 >
                   {siteSettings?.disabledGames?.includes('ludo') ? 'Paused' : '2P–4P'}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              title={
+                isMini
+                  ? `PvP Poker (${siteSettings?.disabledGames?.includes('poker') ? 'Paused' : 'Hold\x27em'})`
+                  : undefined
+              }
+              onClick={() => {
+                onSelectGame('poker');
+                if (isMobileDrawer) onCloseMobile();
+              }}
+              className={`w-full flex items-center ${
+                isMini ? 'justify-center px-2' : 'justify-between px-2.5'
+              } py-2 rounded-xl border text-xs font-semibold transition-all duration-150 whitespace-nowrap cursor-pointer ${
+                activeGame === 'poker' && section === 'games'
+                  ? 'bg-gradient-to-r from-emerald-500/20 to-amber-500/10 border-emerald-500/50 text-emerald-800 dark:text-emerald-300 shadow-xs'
+                  : 'border-transparent text-slate-700 dark:text-slate-300 hover:bg-slate-100/90 dark:hover:bg-[#221F25] hover:text-slate-950 dark:hover:text-white hover:translate-x-0.5'
+              } ${siteSettings?.disabledGames?.includes('poker') ? 'opacity-55' : ''}`}
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <span className="w-6 h-6 rounded-lg flex items-center justify-center shrink-0 bg-gradient-to-br from-emerald-500 to-amber-500 text-stone-950 shadow-xs">
+                  <Spade className="w-3.5 h-3.5" />
+                </span>
+                {!isMini && <span className="truncate">PvP Poker</span>}
+              </span>
+              {!isMini && (
+                <span
+                  className={`text-[10px] font-mono shrink-0 ${
+                    siteSettings?.disabledGames?.includes('poker')
+                      ? 'text-amber-600 dark:text-amber-400'
+                      : 'text-emerald-600 dark:text-emerald-400'
+                  }`}
+                >
+                  {siteSettings?.disabledGames?.includes('poker') ? 'Paused' : "Hold'em"}
                 </span>
               )}
             </button>

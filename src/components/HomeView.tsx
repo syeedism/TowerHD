@@ -14,6 +14,9 @@ import {
   Gamepad2,
   Gem,
   Grid3X3,
+  Coins,
+  Crosshair,
+  Hourglass,
   Megaphone,
   Palette,
   Rocket,
@@ -95,11 +98,39 @@ const ORIGINAL_CASINO_GAMES: {
     iconBg: 'bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 shadow-xs',
   },
   {
+    id: 'chrono_drop',
+    name: 'ChronoDrop',
+    tagline: 'Hexagonal hourglass cascade with 2× Golden Prism & floatable panels',
+    icon: Hourglass,
+    iconBg: 'bg-gradient-to-br from-red-600 via-amber-400 to-orange-500 text-stone-950 shadow-xs',
+  },
+  {
+    id: 'coin_flip',
+    name: 'Coin Flip',
+    tagline: 'Call Heads or Tails across 1–5 coins — every coin must match',
+    icon: Coins,
+    iconBg: 'bg-gradient-to-br from-amber-400 to-orange-500 text-stone-950 shadow-xs',
+  },
+  {
+    id: 'target_drop',
+    name: 'Target Drop',
+    tagline: 'Guess where the multiplier lands — paid by how close you get',
+    icon: Crosshair,
+    iconBg: 'bg-gradient-to-br from-yellow-400 to-rose-500 text-stone-950 shadow-xs',
+  },
+  {
     id: 'aurelia_tower',
     name: 'Aurelia Tower',
     tagline: '9-floor Aurelia tower with Auto Bet, Live Stats & floatable panels',
     icon: Crown,
     iconBg: 'bg-gradient-to-br from-yellow-400 via-orange-500 to-red-600 text-stone-950 shadow-xs',
+  },
+  {
+    id: 'aurelia_keno',
+    name: 'Aurelia Keno',
+    tagline: 'Seven board sizes (20-90) and four risk tiers',
+    icon: Grid3X3,
+    iconBg: 'bg-gradient-to-br from-amber-400 to-yellow-600 text-stone-950 shadow-xs',
   },
   {
     id: 'blackjack',
@@ -172,7 +203,12 @@ const DEFAULT_HOME_HOUSE_EDGES: Record<GameType, number> = {
   color_game: 1,
   sands_of_amun: 1,
   ludo: 2,
+  poker: 0,
+  aurelia_keno: 1.5,
   aurelia_tower: 1,
+  chrono_drop: 1,
+  coin_flip: 1,
+  target_drop: 2,
 };
 
 const SKILL_ZONE_GAMES: {
@@ -191,6 +227,14 @@ const SKILL_ZONE_GAMES: {
     meta: '2P · 3P · 4P · PvP & Bots',
     icon: Dices,
     iconBg: 'bg-gradient-to-br from-cyan-400 via-sky-500 to-amber-400 text-stone-950 shadow-xs',
+  },
+  {
+    id: 'poker',
+    name: 'PvP Poker',
+    tagline: "P2P Texas Hold'em cash tables, All-In or Fold, Buy-In Tournaments & passcode freerolls.",
+    meta: "Hold'em · AoF · Tourneys",
+    icon: Spade,
+    iconBg: 'bg-gradient-to-br from-emerald-400 via-teal-500 to-amber-400 text-stone-950 shadow-xs',
   },
 ];
 
@@ -542,6 +586,14 @@ export function HomeView({
             >
               <Swords className="w-4 h-4 text-cyan-500" />
               <span>Play PvP Ludo</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onLaunchGame('poker')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-[#221F25] dark:hover:bg-[#2B2730] border border-emerald-500/40 text-stone-900 dark:text-white font-semibold text-xs whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+            >
+              <Spade className="w-4 h-4 text-emerald-500" />
+              <span>Play Poker</span>
             </button>
             <button
               type="button"

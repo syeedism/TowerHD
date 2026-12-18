@@ -22,8 +22,18 @@ import {
   upsertUserDb,
 } from '../src/db/repository.ts';
 import { applyWagerProgression } from './rainEngine.ts';
+import {
+  AURELIA_BOARD_SPECS,
+  getAureliaPayoutTable,
+  isAureliaBoardSize,
+  isAureliaRisk,
+  type AureliaRisk,
+} from '../src/lib/aureliaKeno.ts';
 import type {
   AureliaTowerRisk,
+  ChronoDropRisk,
+  ChronoDropRows,
+  CoinFlipSide,
   AureliaTowerSession,
   BetRecord,
   ColorGameChoice,
@@ -46,6 +56,14 @@ import {
   WHEEL_OF_RA_SEGMENTS,
   WHEEL_SEGMENT_WEIGHTS,
 } from '../src/components/games/sandsOfAmun/constants.ts';
+import {
+  clampGuessMultiplier,
+  evaluateTargetDropRound,
+  rollMultiplierFromFloat,
+} from '../src/components/games/targetDrop/targetDropMath.ts';
+import {
+  getChronoMultipliers,
+} from '../src/components/games/chronoDrop/chronoMultipliers.ts';
 import type {
   CanopicBonusState,
   CanopicJarItem,
@@ -1573,6 +1591,124 @@ export async function playLimbo(
 }
 
 // =======================
+// 7b. AURELIA KENO (7 board sizes, 4 risk tiers, server-authoritative)
+// =======================
+export async function playAureliaKeno(
+  user: UserRecord,
+  currency: Currency,
+  betAmount: number,
+  boardSizeInput: number,
+  picksInput: number[],
+  risk: AureliaRisk = 'medium',
+  walletType: WalletType = 'main'
+) {
+  const err = validateBetParams(user, currency, betAmount, walletType, 'aurelia_keno');
+  if (err) throw new Error(err);
+
+  const boardSize = Math.trunc(Number(boardSizeInput));
+  if (!isAureliaBoardSize(boardSize)) {
+    throw new Error('Board size must be 20, 30, 40, 50, 60, 70 or 90.');
+  }
+  if (!isAureliaRisk(risk)) {
+    throw new Error('Risk must be low, medium, high or extreme.');
+  }
+  if (!Array.isArray(picksInput)) {
+    throw new Error('Picks must be an array of numbers.');
+  }
+  const spec = AURELIA_BOARD_SPECS[boardSize];
+
+  const uniquePicks = Array.from(
+    new Set(picksInput.map((n) => Math.trunc(Number(n))).filter((n) => n >= 1 && n <= boardSize))
+  ).sort((a, b) => a - b);
+  if (uniquePicks.length < 1 || uniquePicks.length > spec.maxPicks) {
+    throw new Error(`Select between 1 and ${spec.maxPicks} numbers (1-${boardSize}).`);
+  }
+
+  const nonce = user.fairness.nonce++;
+  const { serverSeed, serverSeedHash, clientSeed } = user.fairness;
+
+  const pool = Array.from({ length: boardSize }, (_, i) => i + 1);
+  const shuffled = fairShuffle(pool, serverSeed, clientSeed, nonce, 'aurelia_keno');
+  const drawn = shuffled.slice(0, spec.drawCount).sort((a, b) => a - b);
+  const pickSet = new Set(uniquePicks);
+  const hits = drawn.filter((n) => pickSet.has(n));
+
+  const houseEdge = getGameHouseEdgePercent('aurelia_keno');
+  const table = getAureliaPayoutTable(boardSize, risk, uniquePicks.length, houseEdge);
+  const multiplier = table[hits.length] ?? 0;
+  const firstPositiveMult = table.find((m) => m >= 1.2) ?? table.find((m) => m > 0) ?? 0;
+  const won = multiplier > 0;
+
+  addWalletBalance(user, walletType, -betAmount);
+  await recordGameTx(
+    user,
+    'bet',
+    currency,
+    -betAmount,
+    `Aurelia Keno (${boardSize}, ${risk}, ${uniquePicks.length} picks \u00b7 ${walletLabel(walletType)})`,
+    walletType
+  );
+
+  const payout = won ? capGamePayout(currency, betAmount * multiplier) : 0;
+  if (won && payout > 0) {
+    addWalletBalance(user, walletType, payout);
+    await recordGameTx(
+      user,
+      'payout',
+      currency,
+      payout,
+      `Aurelia Keno ${hits.length}/${uniquePicks.length} hits @ ${multiplier.toFixed(2)}x`,
+      walletType
+    );
+  }
+
+  const effectiveOdd = multiplier > 0 ? multiplier : firstPositiveMult;
+  const qualifiesForWager = won ? multiplier >= 1.2 : firstPositiveMult >= 1.2;
+
+  const bet = finalizeBetRecord({
+    user,
+    game: 'aurelia_keno',
+    currency,
+    walletType,
+    betAmount,
+    multiplier,
+    effectiveOdd,
+    payoutAmount: payout,
+    won,
+    qualifiesForWager,
+    summary: `Matched ${hits.length}/${uniquePicks.length} (${boardSize}, ${risk}) @ ${multiplier.toFixed(2)}x`,
+    serverSeedHash,
+    clientSeed,
+    nonce,
+    gameData: {
+      boardSize,
+      drawCount: spec.drawCount,
+      risk,
+      picks: uniquePicks,
+      drawn,
+      hits,
+      hitCount: hits.length,
+      houseEdge,
+    },
+  });
+
+  await saveAndSyncPlayer(user, bet);
+
+  return {
+    boardSize,
+    risk,
+    picks: uniquePicks,
+    drawn,
+    hits,
+    multiplier,
+    payout,
+    won,
+    table,
+    bet,
+  };
+}
+
+// =======================
 // 7. KENO (1-40 grid, pick 1-10, 10 drawn)
 // =======================
 export const KENO_PAYOUT_TABLES: Record<KenoRisk, Record<number, number[]>> = {
@@ -2897,5 +3033,338 @@ export async function rotateServerSeed(user: UserRecord) {
     newServerSeedHash: user.fairness.serverSeedHash,
     clientSeed: user.fairness.clientSeed,
     nonce: user.fairness.nonce,
+  };
+}
+
+// =======================
+// 13. CHRONODROP (8/12/16 hex rows + 2x Golden Hourglass Prism)
+// =======================
+export async function playChronoDrop(
+  user: UserRecord,
+  currency: Currency,
+  betAmount: number,
+  risk: ChronoDropRisk = 'balanced',
+  rows: ChronoDropRows = 12,
+  walletType: WalletType = 'main'
+) {
+  const err = validateBetParams(user, currency, betAmount, walletType, 'chrono_drop');
+  if (err) throw new Error(err);
+  if (!['steady', 'balanced', 'surge'].includes(risk)) {
+    throw new Error('ChronoDrop risk must be steady, balanced, or surge.');
+  }
+  if (rows !== 8 && rows !== 12 && rows !== 16) {
+    throw new Error('ChronoDrop chamber depth must be 8, 12, or 16 rows.');
+  }
+
+  const houseEdge = getGameHouseEdgePercent('chrono_drop');
+  const nonce = user.fairness.nonce++;
+  const { serverSeed, serverSeedHash, clientSeed } = user.fairness;
+
+  const hmacBuf = hmacSha256Buffer(serverSeed, `${clientSeed}:${nonce}`);
+  const hmacHex = hmacBuf.toString('hex');
+
+  const directions: ('L' | 'R')[] = [];
+  let rightCount = 0;
+  const goldenRow = Math.floor(rows / 2);
+  let pinAtGoldenRow = 0;
+
+  for (let i = 0; i < rows; i++) {
+    if (i === goldenRow) {
+      pinAtGoldenRow = rightCount;
+    }
+    const dir = hmacBuf[i] % 2 === 0 ? 'L' : 'R';
+    directions.push(dir);
+    if (dir === 'R') {
+      rightCount += 1;
+    }
+  }
+
+  const b16 = hmacBuf[16];
+  const b17 = hmacBuf[17];
+  const goldenValue = (b16 << 8) | b17;
+  const goldenPin = goldenValue % (goldenRow + 1);
+  const goldenHit = pinAtGoldenRow === goldenPin;
+
+  const table = getChronoMultipliers(risk, rows, houseEdge);
+  const baseMultiplier = table[rightCount];
+  const finalMultiplier = goldenHit
+    ? Math.round(baseMultiplier * 2 * 100) / 100
+    : baseMultiplier;
+
+  addWalletBalance(user, walletType, -betAmount);
+  await recordGameTx(
+    user,
+    'bet',
+    currency,
+    -betAmount,
+    `ChronoDrop (${risk}, ${rows}R · ${walletLabel(walletType)})`,
+    walletType
+  );
+
+  const payout = finalMultiplier > 0 ? capGamePayout(currency, betAmount * finalMultiplier) : 0;
+  if (payout > 0) {
+    addWalletBalance(user, walletType, payout);
+    await recordGameTx(
+      user,
+      'payout',
+      currency,
+      payout,
+      `ChronoDrop slot ${rightCount}${goldenHit ? ' (2x Prism)' : ''} @ ${finalMultiplier.toFixed(2)}x`,
+      walletType
+    );
+  }
+
+  const won = finalMultiplier >= 1;
+  const qualifiesForWager = finalMultiplier >= 1.2;
+
+  const bet = finalizeBetRecord({
+    user,
+    game: 'chrono_drop',
+    currency,
+    walletType,
+    betAmount,
+    multiplier: finalMultiplier,
+    effectiveOdd: finalMultiplier,
+    payoutAmount: payout,
+    won,
+    qualifiesForWager,
+    summary: `${risk.toUpperCase()} ${rows}R · Slot ${rightCount}${goldenHit ? ' · 2x Prism' : ''} @ ${finalMultiplier.toFixed(2)}x`,
+    serverSeedHash,
+    clientSeed,
+    nonce,
+    gameData: {
+      risk,
+      rows,
+      slotIndex: rightCount,
+      goldenRow,
+      goldenPin,
+      goldenHit,
+      baseMultiplier,
+      finalMultiplier,
+      houseEdge,
+    },
+  });
+
+  await saveAndSyncPlayer(user, bet);
+
+  return {
+    outcome: {
+      hmacHex,
+      directions,
+      slotIndex: rightCount,
+      goldenRow,
+      goldenPin,
+      goldenHit,
+      baseMultiplier,
+      finalMultiplier,
+    },
+    multiplier: finalMultiplier,
+    payout,
+    houseEdge,
+    bet,
+  };
+}
+
+// =======================
+// 14. COIN FLIP (call Heads/Tails across 1–5 coins; every coin must match)
+// =======================
+export const COIN_FLIP_MAX_COINS = 5;
+
+export async function playCoinFlip(
+  user: UserRecord,
+  currency: Currency,
+  betAmount: number,
+  pick: CoinFlipSide,
+  coinCount = 1,
+  walletType: WalletType = 'main'
+) {
+  const err = validateBetParams(user, currency, betAmount, walletType, 'coin_flip');
+  if (err) throw new Error(err);
+  if (pick !== 'heads' && pick !== 'tails') {
+    throw new Error('Coin Flip pick must be heads or tails.');
+  }
+  if (!Number.isInteger(coinCount) || coinCount < 1 || coinCount > COIN_FLIP_MAX_COINS) {
+    throw new Error(`Coin Flip supports 1 to ${COIN_FLIP_MAX_COINS} coins.`);
+  }
+
+  const houseEdge = getGameHouseEdgePercent('coin_flip');
+  const rtp = (100 - houseEdge) / 100;
+  // Every coin must match, so win chance is 0.5^n and the fair multiplier is 2^n.
+  const winChance = Math.round(Math.pow(0.5, coinCount) * 100 * 10000) / 10000;
+  const cleanMultiplier = Math.round(rtp * Math.pow(2, coinCount) * 100) / 100;
+
+  const nonce = user.fairness.nonce++;
+  const { serverSeed, serverSeedHash, clientSeed } = user.fairness;
+
+  const flips: CoinFlipSide[] = [];
+  for (let i = 0; i < coinCount; i++) {
+    flips.push(fairFloat(serverSeed, clientSeed, nonce, i) < 0.5 ? 'heads' : 'tails');
+  }
+  const won = flips.every((side) => side === pick);
+
+  addWalletBalance(user, walletType, -betAmount);
+  await recordGameTx(
+    user,
+    'bet',
+    currency,
+    -betAmount,
+    `Coin Flip ${pick} x${coinCount} (${walletLabel(walletType)})`,
+    walletType
+  );
+
+  const payout = won ? capGamePayout(currency, betAmount * cleanMultiplier) : 0;
+  if (won && payout > 0) {
+    addWalletBalance(user, walletType, payout);
+    await recordGameTx(
+      user,
+      'payout',
+      currency,
+      payout,
+      `Coin Flip win ${pick} x${coinCount} @ ${cleanMultiplier.toFixed(2)}x`,
+      walletType
+    );
+  }
+
+  const bet = finalizeBetRecord({
+    user,
+    game: 'coin_flip',
+    currency,
+    walletType,
+    betAmount,
+    multiplier: won ? cleanMultiplier : 0,
+    effectiveOdd: cleanMultiplier,
+    payoutAmount: payout,
+    won,
+    qualifiesForWager: cleanMultiplier >= 1.2,
+    summary: `${pick.toUpperCase()} x${coinCount} · Landed ${flips.join('/')} @ ${cleanMultiplier.toFixed(2)}x`,
+    serverSeedHash,
+    clientSeed,
+    nonce,
+    gameData: {
+      pick,
+      coinCount,
+      flips,
+      winChance,
+      houseEdge,
+    },
+  });
+
+  await saveAndSyncPlayer(user, bet);
+
+  return {
+    pick,
+    coinCount,
+    flips,
+    winChance,
+    won,
+    multiplier: won ? cleanMultiplier : 0,
+    payout,
+    houseEdge,
+    bet,
+  };
+}
+
+// =======================
+// 15. TARGET DROP (guess a multiplier; paid by closeness inside a +/-25% zone)
+// =======================
+export async function playTargetDrop(
+  user: UserRecord,
+  currency: Currency,
+  betAmount: number,
+  guessMultiplier: number,
+  walletType: WalletType = 'main'
+) {
+  const err = validateBetParams(user, currency, betAmount, walletType, 'target_drop');
+  if (err) throw new Error(err);
+  if (!Number.isFinite(guessMultiplier) || guessMultiplier < 1.1 || guessMultiplier > 100) {
+    throw new Error('Target Drop guess must be between 1.10x and 100.00x.');
+  }
+
+  const guess = clampGuessMultiplier(guessMultiplier);
+  const houseEdge = getGameHouseEdgePercent('target_drop');
+  const rtp = (100 - houseEdge) / 100;
+
+  const nonce = user.fairness.nonce++;
+  const { serverSeed, serverSeedHash, clientSeed } = user.fairness;
+
+  const rolled = rollMultiplierFromFloat(fairFloat(serverSeed, clientSeed, nonce, 0));
+  const evaluation = evaluateTargetDropRound(guess, rolled, rtp);
+  const payoutMultiplier = evaluation.payoutMultiplier;
+
+  addWalletBalance(user, walletType, -betAmount);
+  await recordGameTx(
+    user,
+    'bet',
+    currency,
+    -betAmount,
+    `Target Drop guess ${guess.toFixed(2)}x (${walletLabel(walletType)})`,
+    walletType
+  );
+
+  const payout = payoutMultiplier > 0 ? capGamePayout(currency, betAmount * payoutMultiplier) : 0;
+  if (payout > 0) {
+    addWalletBalance(user, walletType, payout);
+    await recordGameTx(
+      user,
+      'payout',
+      currency,
+      payout,
+      `Target Drop ${evaluation.isBullseye ? 'bullseye' : 'hit'} ${rolled.toFixed(2)}x vs ${guess.toFixed(2)}x @ ${payoutMultiplier.toFixed(2)}x`,
+      walletType
+    );
+  }
+
+  const won = payoutMultiplier >= 1;
+  const bet = finalizeBetRecord({
+    user,
+    game: 'target_drop',
+    currency,
+    walletType,
+    betAmount,
+    multiplier: payoutMultiplier,
+    effectiveOdd: payoutMultiplier,
+    payoutAmount: payout,
+    won,
+    qualifiesForWager: payoutMultiplier >= 1.2,
+    summary: `Guess ${guess.toFixed(2)}x · Rolled ${rolled.toFixed(2)}x · ${
+      evaluation.isHit ? `${evaluation.closenessPct.toFixed(1)}% close @ ${payoutMultiplier.toFixed(2)}x` : 'Missed zone'
+    }`,
+    serverSeedHash,
+    clientSeed,
+    nonce,
+    gameData: {
+      guessMultiplier: guess,
+      rolledMultiplier: rolled,
+      payoutMultiplier,
+      closenessPct: evaluation.closenessPct,
+      isHit: evaluation.isHit,
+      isBullseye: evaluation.isBullseye,
+      zoneMin: evaluation.zoneMin,
+      zoneMax: evaluation.zoneMax,
+      houseEdge,
+    },
+  });
+
+  await saveAndSyncPlayer(user, bet);
+
+  return {
+    round: {
+      id: bet.id,
+      betAmount,
+      guessMultiplier: guess,
+      rolledMultiplier: rolled,
+      payoutMultiplier,
+      payoutAmount: payout,
+      closenessPct: evaluation.closenessPct,
+      isHit: evaluation.isHit,
+      isBullseye: evaluation.isBullseye,
+      zoneMin: evaluation.zoneMin,
+      zoneMax: evaluation.zoneMax,
+    },
+    won,
+    multiplier: payoutMultiplier,
+    payout,
+    houseEdge,
+    bet,
   };
 }

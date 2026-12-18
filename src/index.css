@@ -1242,6 +1242,72 @@ html:not(.dark) [class~="bg-white/95"] {
   animation: ludo-capture-ring 620ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes pokerCardDealIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -14px, 0) scale(0.86) rotate(-4deg);
+  }
+  70% {
+    opacity: 1;
+    transform: translate3d(0, 2px, 0) scale(1.02) rotate(0.5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes pokerCardFlipReveal {
+  0% {
+    opacity: 0.45;
+    transform: perspective(600px) rotateY(88deg) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(600px) rotateY(0deg) scale(1);
+  }
+}
+
+@keyframes pokerChipDropIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(0.72);
+  }
+  70% {
+    opacity: 1;
+    transform: translate3d(0, 1px, 0) scale(1.05);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes pokerWinnerAura {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.45), 0 0 22px rgba(245, 158, 11, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.12), 0 0 32px rgba(245, 158, 11, 0.45);
+  }
+}
+
+.animate-poker-card-deal {
+  animation: pokerCardDealIn 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-poker-card-flip {
+  animation: pokerCardFlipReveal 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-poker-chip-drop {
+  animation: pokerChipDropIn 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-poker-winner-aura {
+  animation: pokerWinnerAura 1.8s ease-in-out infinite;
+}
+
 /* Smart Balance Icon, Sidebar & Live Chat opening animations */
 @keyframes balance-bump {
   0% {
@@ -2161,6 +2227,10 @@ html:not(.dark) [class~="bg-white/95"] {
   .animate-ludo-pawn-hop,
   .animate-ludo-legal-pulse,
   .animate-ludo-capture-ring,
+  .animate-poker-card-deal,
+  .animate-poker-card-flip,
+  .animate-poker-chip-drop,
+  .animate-poker-winner-aura,
   .animate-balance-bump,
   .animate-balance-orbit,
   .animate-sidebar-enter,
@@ -2205,6 +2275,34 @@ html:not(.dark) [class~="bg-white/95"] {
   .game-engine-panel-enter {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* ChronoDrop 3D button sheen */
+@keyframes logoSheen {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.45;
+  }
+  80% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translateX(260%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+.group:hover .logo-sheen-sweep {
+  animation: logoSheen 750ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .group:hover .logo-sheen-sweep {
+    animation: none;
   }
 }
 
@@ -2269,3 +2367,133 @@ html:not(.dark) [class~="bg-white/95"] {
   animation: aurelia-float-up 950ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+
+/* Coin Flip (ported from GD Originals) */
+@keyframes gd-shockwave {
+  0% { transform: scale(0.5); opacity: 0.85; }
+  100% { transform: scale(2.2); opacity: 0; }
+}
+
+@keyframes gd-coin-arc {
+  0% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(-68px) scale(1.16); }
+  85% { transform: translateY(4px) scale(0.96); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@keyframes gd-coin-shadow {
+  0% { transform: scale(1); opacity: 0.55; }
+  45% { transform: scale(0.52); opacity: 0.18; }
+  85% { transform: scale(1.06); opacity: 0.62; }
+  100% { transform: scale(1); opacity: 0.55; }
+}
+.animate-gd-shockwave {
+  animation: gd-shockwave 650ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-gd-coin-arc {
+  animation: gd-coin-arc var(--flip-duration, 950ms) cubic-bezier(0.22, 0.78, 0.32, 1) both;
+}
+
+.animate-gd-coin-shadow {
+  animation: gd-coin-shadow var(--flip-duration, 950ms) cubic-bezier(0.22, 0.78, 0.32, 1) both;
+}
+
+.coin-scene {
+  perspective: 1100px;
+}
+
+.coin-body {
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.coin-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.coin-face-back {
+  transform: rotateY(180deg);
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-gd-shockwave,
+  .animate-gd-coin-arc,
+  .animate-gd-coin-shadow {
+    animation: none !important;
+  }
+}
+
+/* GD Originals Dice & Limbo board styling */
+.surface-recessed {
+  background: #101216;
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.65),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+}
+
+input[type="range"].dice-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+input[type="range"].dice-slider:focus {
+  outline: none;
+}
+input[type="range"].dice-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 26px;
+  height: 36px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #F8D44C 0%, #DDA20E 100%);
+  border: 2px solid #14161A;
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.65),
+    0 0 14px rgba(244, 196, 36, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+input[type="range"].dice-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.08);
+}
+input[type="range"].dice-slider::-moz-range-thumb {
+  width: 26px;
+  height: 36px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #F8D44C 0%, #DDA20E 100%);
+  border: 2px solid #14161A;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
+}
+
+@keyframes gd-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}
+
+@keyframes gd-win-pop {
+  0% { transform: scale(0.92); opacity: 0.7; }
+  50% { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.animate-gd-shake {
+  animation: gd-shake 320ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.animate-gd-win-pop {
+  animation: gd-win-pop 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-gd-shake,
+  .animate-gd-win-pop {
+    animation: none !important;
+  }
+}

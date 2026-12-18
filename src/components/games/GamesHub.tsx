@@ -2,10 +2,13 @@ import { useState } from 'react';
 import {
   ArrowRight,
   Building2,
+  Coins,
+  Crosshair,
   Crown,
   Dices,
   Gem,
   Grid3X3,
+  Hourglass,
   Palette,
   Rocket,
   Search,
@@ -44,7 +47,12 @@ const DEFAULT_GAME_HOUSE_EDGES: Record<GameType, number> = {
   color_game: 1,
   sands_of_amun: 1,
   ludo: 2,
+  poker: 0,
+  aurelia_keno: 1.5,
   aurelia_tower: 1,
+  chrono_drop: 1,
+  coin_flip: 1,
+  target_drop: 2,
 };
 
 interface GamesHubProps {
@@ -95,11 +103,39 @@ const GAME_CARDS: {
     iconWrap: 'bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950',
   },
   {
+    id: 'chrono_drop',
+    label: 'ChronoDrop',
+    subtitle: '8/12/16R · 2× Prism',
+    icon: Hourglass,
+    iconWrap: 'bg-gradient-to-br from-red-600 via-amber-400 to-orange-500 text-stone-950',
+  },
+  {
+    id: 'coin_flip',
+    label: 'Coin Flip',
+    subtitle: '1–5 Coins',
+    icon: Coins,
+    iconWrap: 'bg-gradient-to-br from-amber-400 to-orange-500 text-stone-950',
+  },
+  {
+    id: 'target_drop',
+    label: 'Target Drop',
+    subtitle: 'Guess & Land',
+    icon: Crosshair,
+    iconWrap: 'bg-gradient-to-br from-yellow-400 to-rose-500 text-stone-950',
+  },
+  {
     id: 'aurelia_tower',
     label: 'Aurelia Tower',
     subtitle: '9-Floor Aurelia',
     icon: Crown,
     iconWrap: 'bg-gradient-to-br from-yellow-400 via-orange-500 to-red-600 text-stone-950',
+  },
+  {
+    id: 'aurelia_keno',
+    label: 'Aurelia Keno',
+    subtitle: '7 boards · 4 risks',
+    icon: Grid3X3,
+    iconWrap: 'bg-gradient-to-br from-amber-400 to-yellow-600 text-stone-950',
   },
   {
     id: 'blackjack',
